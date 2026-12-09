@@ -43,13 +43,20 @@ var burst_speed_timer := 0.0
 var star_power_timer := 0.0
 var star_overlay: ColorRect
 var star_label: Label
+var third_person := false
+var in_armory := false
+var avatar: Node3D
+var focus_gem: MeshInstance3D
+var step_phase := 0.0
+var aim_pose_time := 0.0
 
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1 | 4
 	_build_body()
-	_build_star_effect()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not third_person:
+		_build_star_effect()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _build_body() -> void:
 	var shape := CollisionShape3D.new()
@@ -64,6 +71,9 @@ func _build_body() -> void:
 	head.name = "Head"
 	head.position.y = 1.55
 	add_child(head)
+	if third_person:
+		_build_third_person_rig()
+		return
 	camera = Camera3D.new()
 	camera.current = true
 	camera.fov = 82.0
@@ -89,6 +99,103 @@ func _build_body() -> void:
 	muzzle.position = Vector3(0.34, -0.18, -1.2)
 	camera.add_child(muzzle)
 
+func _build_third_person_rig() -> void:
+	head.rotation.x = -0.48
+	var arm := SpringArm3D.new()
+	arm.spring_length = 7.2
+	arm.collision_mask = 1
+	# The probe stays broad enough to keep the near plane out of walls.
+	var probe := SphereShape3D.new()
+	probe.radius = 0.32
+	arm.shape = probe
+	head.add_child(arm)
+	camera = Camera3D.new()
+	camera.current = true
+	camera.fov = 68.0
+	camera.near = 0.06
+	camera.position.z = arm.spring_length
+	arm.add_child(camera)
+
+	avatar = Node3D.new()
+	add_child(avatar)
+	var robe := CylinderMesh.new()
+	robe.top_radius = 0.28
+	robe.bottom_radius = 0.45
+	robe.height = 1.04
+	robe.radial_segments = 8
+	_avatar_mesh(robe, Vector3(0, 0.62, 0), Color("483779"))
+	var collar := CylinderMesh.new()
+	collar.top_radius = 0.22
+	collar.bottom_radius = 0.35
+	collar.height = 0.23
+	collar.radial_segments = 8
+	_avatar_mesh(collar, Vector3(0, 1.07, 0), Color("d4a763"))
+	var face := SphereMesh.new()
+	face.radius = 0.22
+	face.height = 0.45
+	face.radial_segments = 12
+	face.rings = 6
+	_avatar_mesh(face, Vector3(0, 1.31, 0), Color("b97e5d"))
+	var brim := CylinderMesh.new()
+	brim.top_radius = 0.44
+	brim.bottom_radius = 0.47
+	brim.height = 0.10
+	brim.radial_segments = 10
+	_avatar_mesh(brim, Vector3(0, 1.48, 0), Color("7661a8"))
+	var hat := CylinderMesh.new()
+	hat.bottom_radius = 0.28
+	hat.top_radius = 0.045
+	hat.height = 0.54
+	hat.radial_segments = 8
+	_avatar_mesh(hat, Vector3(0.055, 1.77, 0.02), Color("5d4894")).rotation.z = -0.20
+	var cape := BoxMesh.new()
+	cape.size = Vector3(0.58, 0.85, 0.065)
+	_avatar_mesh(cape, Vector3(0, 0.65, 0.34), Color("8b70b4")).rotation.x = 0.15
+	var boots := BoxMesh.new()
+	boots.size = Vector3(0.23, 0.22, 0.34)
+	for x in [-0.19, 0.19]:
+		_avatar_mesh(boots, Vector3(x, 0.13, -0.06), Color("262036"))
+	var staff := CylinderMesh.new()
+	staff.top_radius = 0.055
+	staff.bottom_radius = 0.07
+	staff.height = 1.24
+	staff.radial_segments = 6
+	_avatar_mesh(staff, Vector3(0.54, 0.76, -0.36), Color("a97746")).rotation.x = -0.20
+	var gem := SphereMesh.new()
+	gem.radius = 0.14
+	gem.height = 0.40
+	gem.radial_segments = 5
+	gem.rings = 1
+	focus_gem = _avatar_mesh(gem, Vector3(0.54, 1.46, -0.49), GameConsts.WEAPONS[0].color)
+	set_weapon_color(GameConsts.WEAPONS[0].color)
+	muzzle = Marker3D.new()
+	muzzle.position = Vector3(0, 1.17, 0)
+	add_child(muzzle)
+
+func _avatar_mesh(mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = _material(color)
+	part.position = at
+	avatar.add_child(part)
+	return part
+
+func set_weapon_color(color: Color) -> void:
+	focus_gem.material_override = _material(color, 1.4)
+
+func aim_avatar(direction: Vector3) -> void:
+	avatar.global_rotation.y = atan2(-direction.x, -direction.z)
+	aim_pose_time = 0.3
+
+func _animate_avatar(delta: float, wish_dir: Vector3) -> void:
+	aim_pose_time = maxf(0.0, aim_pose_time - delta)
+	if wish_dir.length_squared() > 0.01 and aim_pose_time <= 0.0:
+		var facing := atan2(-wish_dir.x, -wish_dir.z)
+		avatar.global_rotation.y = lerp_angle(avatar.global_rotation.y, facing, minf(1.0, delta * 14.0))
+	var moving := Vector2(velocity.x, velocity.z).length() > 0.8 and is_on_floor()
+	step_phase += delta * 15.0
+	avatar.position.y = move_toward(avatar.position.y, sin(step_phase) * 0.055 if moving else 0.0, delta)
+
 func _material(color: Color, emission := 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
@@ -109,11 +216,16 @@ func _input(event: InputEvent) -> void:
 func _apply_mouse_look(relative_motion: Vector2) -> void:
 	rotate_y(-relative_motion.x * mouse_sensitivity)
 	head.rotate_x(-relative_motion.y * mouse_sensitivity)
-	head.rotation.x = clamp(head.rotation.x, -1.45, 1.45)
+	head.rotation.x = clampf(head.rotation.x, -1.12 if third_person else -1.45, -0.12 if third_person else 1.45)
 
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
+	if third_person:
+		var turn := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
+		rotate_y(-turn * 2.3 * delta)
+		if aim_pose_time > 0.0:
+			avatar.rotate_y(turn * 2.3 * delta)
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
@@ -133,12 +245,12 @@ func _physics_process(delta: float) -> void:
 		grounded_timer = 0.0
 		velocity.y -= 22.0 * delta
 
-	if Input.is_action_just_pressed("dash") and dash_cooldown <= 0.0:
+	if not in_armory and Input.is_action_just_pressed("dash") and dash_cooldown <= 0.0:
 		_start_dash()
-	if Input.is_action_just_pressed("jump"):
-		if was_grounded and Input.is_key_pressed(KEY_SHIFT):
+	if not in_armory and Input.is_action_just_pressed("jump"):
+		if not third_person and was_grounded and Input.is_key_pressed(KEY_SHIFT):
 			_perform_long_jump()
-		elif was_grounded and Input.is_key_pressed(KEY_CTRL):
+		elif not third_person and was_grounded and Input.is_key_pressed(KEY_CTRL):
 			_perform_mega_jump()
 		elif not was_grounded and mega_jump_active and mega_air_jumps_remaining > 0:
 			_perform_mega_air_jump()
@@ -153,6 +265,8 @@ func _physics_process(delta: float) -> void:
 	var speed_multiplier := 1.0 + float(hop_chain) / 4.0
 	var star_multiplier := GameConsts.STAR_SPEED_MULTIPLIER if is_star_powered() else 1.0
 	var target_speed := WALK_SPEED * speed_multiplier * star_multiplier
+	if in_armory:
+		target_speed *= 0.65
 	var horizontal := Vector3(velocity.x, 0, velocity.z)
 	if is_dashing():
 		horizontal = dash_direction * DASH_SPEED
@@ -203,7 +317,9 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and grounded_timer > CHAIN_GRACE:
 		_reset_chain()
 
-	if Input.is_action_pressed("fire") and fire_cooldown <= 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if third_person:
+		_animate_avatar(delta, wish_dir)
+	elif Input.is_action_pressed("fire") and fire_cooldown <= 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		fire_cooldown = attack_interval
 		fire_requested.emit(muzzle.global_position, -camera.global_transform.basis.z)
 

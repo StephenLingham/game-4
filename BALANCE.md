@@ -1,6 +1,20 @@
 # Balance and tuning
 
-Balance settings live in `scripts/consts.gd`. A run has ten one-minute waves. Survive ten minutes to win. The dormant boss prototype remains unused, and remaining enemies do not need to be cleared after the timer ends.
+## Armory campaign
+
+Tune `WEAPONS`, `ARENAS` and the `CAMPAIGN_*` settings in `scripts/consts.gd`. Arena bosses appear after 24, 32, 40 and 48 kills respectively. The first arena gives one green crystal per regular kill. Later arenas give one blue crystal per regular kill. Every boss drops eight crystals of its arena's color. The Armory charges 12 green crystals for Fireball, 24 green for Arcane Bolt, and 20 blue for Frost Shard.
+
+Regular enemies drop 12 XP. Level 2 takes 36 XP, and each later level costs 15 more XP than the previous one. Power adds 24% of base damage, Haste adds 18% of base fire rate, and Reach adds 0.75m to the pickup radius. Run upgrades expire when the player returns to the Armory.
+
+The automated campaign playthrough beats the Verdant Ruins boss using Zap, earns green crystals and XP, buys Fireball, and earns blue crystals in Azure Basin. It also checks the later currency tiers and verifies the number of enemies hit by Zap, Fireball and Arcane Bolt on a controlled layout.
+
+```powershell
+godot --headless --path . --fixed-fps 60 --script tests/campaign_test.gd
+```
+
+## Previous survival mode
+
+The following tuning and playtests cover the ten-minute survival mode in `main.tscn`.
 
 Spawning uses a MegaBonk-inspired population director. Time sets a target living population and maximum spawn-credit income. A thin crowd earns credits quickly; replenishment slows as the crowd fills and stops at the target. Killing enemies frees slots, so builds that clear quickly encounter more enemies and can earn more XP. Enemy health changes by wave; previously spawned enemies retain their original health. Every enemy type moves at a constant **3.2 units/second**.
 

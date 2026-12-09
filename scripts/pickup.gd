@@ -1,9 +1,11 @@
 extends Area3D
 
+const GameConsts = preload("res://scripts/consts.gd")
+
 signal collected(kind: String, value: float)
 
 var kind := "xp"
-var value := preload("res://scripts/consts.gd").XP_PER_DROP
+var value := GameConsts.XP_PER_DROP
 var target: Node3D
 var collection_radius := 2.2
 var base_y := 0.0
@@ -24,7 +26,8 @@ func _ready() -> void:
 	var collision := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	match kind:
-		"xp": box.size = Vector3.ONE * 0.48
+		"xp", "arena_xp": box.size = Vector3.ONE * 0.48
+		"crystal_green", "crystal_blue": box.size = Vector3.ONE * 0.68
 		"relic": box.size = Vector3.ONE * 0.75
 		_: box.size = Vector3.ONE * 0.95
 	if kind == "star":
@@ -37,6 +40,9 @@ func _ready() -> void:
 	var mat := StandardMaterial3D.new()
 	var color := Color("258bff")
 	match kind:
+		"arena_xp": color = Color("ffe398")
+		"crystal_green": color = GameConsts.CRYSTAL_COLORS[0]
+		"crystal_blue": color = GameConsts.CRYSTAL_COLORS[1]
 		"relic": color = Color("ffe66b")
 		"star": color = Color("fff34d")
 		"magnet": color = Color("ff3030")
@@ -56,6 +62,18 @@ func _ready() -> void:
 		var sphere := SphereMesh.new()
 		sphere.radius = box.size.x * 0.5
 		sphere.height = box.size.x
+		if kind.begins_with("crystal_"):
+			sphere.radius *= 0.73
+			sphere.height *= 1.27
+			sphere.radial_segments = 4
+			sphere.rings = 1
+			mat.albedo_color = color.darkened(0.23)
+			mat.emission_energy_multiplier = 0.25
+			mat.metallic = 0.18
+		elif kind == "arena_xp":
+			sphere.radial_segments = 10
+			sphere.rings = 5
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mesh.mesh = sphere
 		mesh.material_override = mat
 		if kind == "xp":

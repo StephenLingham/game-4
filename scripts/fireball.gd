@@ -15,6 +15,13 @@ var owner_body: Node3D
 var already_hit: Dictionary = {}
 var homing_target: Node3D
 var attack_id := -1
+var weapon: Dictionary = {}
+var shot_color := Color("ff7b24")
+
+func set_weapon(data: Dictionary) -> void:
+	weapon = data
+	shot_color = data.color
+	speed = data.speed
 
 func setup(dir: Vector3, projectile_damage: float, radius: float, bounces: int, crit: float, shooter: Node3D, source_attack_id := -1) -> void:
 	direction = dir.normalized()
@@ -35,18 +42,28 @@ func _ready() -> void:
 	collision.shape = shape
 	add_child(collision)
 	var mesh := MeshInstance3D.new()
-	var cube := BoxMesh.new()
-	cube.size = Vector3.ONE * 0.38
-	mesh.mesh = cube
+	if not weapon.is_empty() and explosion_radius > 0.0:
+		var orb := SphereMesh.new()
+		orb.radius = 0.26
+		orb.height = 0.52
+		orb.radial_segments = 12
+		orb.rings = 6
+		mesh.mesh = orb
+	else:
+		var cube := BoxMesh.new()
+		cube.size = Vector3.ONE * 0.38
+		if not weapon.is_empty():
+			cube.size = Vector3(0.22, 0.22, 0.54)
+		mesh.mesh = cube
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("ff7b24")
+	mat.albedo_color = shot_color
 	mat.emission_enabled = true
-	mat.emission = Color("ff4b13")
+	mat.emission = shot_color
 	mat.emission_energy_multiplier = 4.0
 	mesh.material_override = mat
 	add_child(mesh)
 	var light := OmniLight3D.new()
-	light.light_color = Color("ff7a30")
+	light.light_color = shot_color
 	light.light_energy = 2.2
 	light.omni_range = 4.0
 	add_child(light)
@@ -87,10 +104,8 @@ func _impact_enemy(primary_enemy: Node) -> void:
 			bounces_left -= 1
 			homing_target = next_enemy
 			direction = (_enemy_aim_point(next_enemy) - global_position).normalized()
-			# Clear the cube just hit so the redirected projectile cannot collide
-			# with the same body again before beginning its next chain segment.
-			var clearance: float = 1.0 * float(primary_enemy.scale.x) + 0.35
-			global_position = _enemy_aim_point(primary_enemy) + direction * clearance
+			# Keep the bounce sweep continuous, even when enemies are touching.
+			add_collision_exception_with(primary_enemy)
 			lifetime = maxf(lifetime, 2.0)
 			return
 	queue_free()
@@ -101,6 +116,8 @@ func _finish_impact() -> void:
 	queue_free()
 
 func _damage_nearby_enemies() -> void:
+	if explosion_radius <= 0.0:
+		return
 	var sphere := SphereShape3D.new()
 	sphere.radius = explosion_radius
 	var params := PhysicsShapeQueryParameters3D.new()
@@ -121,19 +138,25 @@ func _damage_enemy(enemy: Node) -> void:
 	var crit := randf() < crit_chance
 	var dealt_damage := damage * (GameConsts.CRIT_DAMAGE_MULTIPLIER if crit else 1.0)
 	enemy.take_damage(dealt_damage, crit, attack_id)
+	if not weapon.is_empty() and weapon.freeze > 0.0 and not enemy.defeated:
+		enemy.freeze(weapon.freeze)
 	damage_dealt.emit(dealt_damage)
 	_spawn_damage_number(enemy.global_position + Vector3.UP * 1.55, dealt_damage, crit)
 
 func _find_bounce_target() -> Node3D:
 	var closest: Node3D
-	var closest_distance := INF
+	var closest_distance := INF if weapon.is_empty() else GameConsts.ARCANE_BOUNCE_RANGE ** 2
 	for candidate in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion() or candidate.emerging:
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion() or candidate.emerging or candidate.defeated:
 			continue
 		if already_hit.has(candidate.get_instance_id()):
 			continue
 		var target_distance: float = global_position.distance_squared_to(candidate.global_position)
 		if target_distance < closest_distance:
+			if not weapon.is_empty():
+				var query := PhysicsRayQueryParameters3D.create(global_position, _enemy_aim_point(candidate), 1)
+				if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+					continue
 			closest = candidate
 			closest_distance = target_distance
 	return closest
@@ -152,7 +175,7 @@ func _spawn_damage_number(world_position: Vector3, amount: float, is_crit: bool)
 	label.modulate = Color("ffe269") if is_crit else Color.WHITE
 	label.outline_modulate = Color("5b1607")
 	label.outline_size = 10
-	get_tree().current_scene.add_child(label)
+	get_parent().add_child(label)
 	label.global_position = world_position
 	var tween := label.create_tween()
 	tween.tween_property(label, "global_position", world_position + Vector3.UP * 1.1, 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -161,17 +184,21 @@ func _spawn_damage_number(world_position: Vector3, amount: float, is_crit: bool)
 
 func _spawn_burst() -> void:
 	var burst := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE * explosion_radius * 1.6
+	var radius := maxf(0.27, explosion_radius)
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 16
+	mesh.rings = 8
 	burst.mesh = mesh
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 0.35, 0.05, 0.32)
+	mat.albedo_color = Color(shot_color, 0.32)
 	mat.emission_enabled = true
-	mat.emission = Color("ff5a18")
+	mat.emission = shot_color
 	mat.emission_energy_multiplier = 2.5
 	burst.material_override = mat
-	get_tree().current_scene.add_child(burst)
+	get_parent().add_child(burst)
 	burst.global_position = global_position
 	var tween := burst.create_tween()
 	burst.scale = Vector3.ONE * 0.15

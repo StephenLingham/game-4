@@ -1,5 +1,32 @@
 extends RefCounted
 
+const ARMORY_HALF := 12.0
+const ARMORY_PAD_SIZE := 3.7
+const CRYSTAL_SPEND_INTERVAL := 0.16
+const CRYSTAL_COLORS := [Color("85ed8c"), Color("74cfff")]
+const WEAPONS := [
+	{"name": "Zap", "description": "Single-target shot", "color": Color("f9de85"), "cost": 0, "currency": 0, "damage": 54.0, "interval": 0.56, "range": 23.0, "speed": 48.0, "blast": 0.0, "bounces": 0, "freeze": 0.0},
+	{"name": "Fireball", "description": "Explodes on impact", "color": Color("ff9364"), "cost": 12, "currency": 0, "damage": 56.0, "interval": 0.72, "range": 24.0, "speed": 37.0, "blast": 3.2, "bounces": 0, "freeze": 0.0},
+	{"name": "Arcane Bolt", "description": "Bounces to two more enemies", "color": Color("cfadff"), "cost": 24, "currency": 0, "damage": 62.0, "interval": 0.64, "range": 25.0, "speed": 46.0, "blast": 0.0, "bounces": 2, "freeze": 0.0},
+	{"name": "Frost Shard", "description": "Bursts and freezes nearby enemies", "color": Color("87e9ff"), "cost": 20, "currency": 1, "damage": 68.0, "interval": 0.63, "range": 26.0, "speed": 43.0, "blast": 2.6, "bounces": 0, "freeze": 1.25},
+]
+const ARENAS := [
+	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "kills": 24, "health": 52.0, "boss_health": 840.0, "wave": 4, "interval": 4.0, "cap": 18, "ground": Color("425c48"), "stone": Color("788981"), "accent": Color("8de8a0")},
+	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "kills": 32, "health": 105.0, "boss_health": 1450.0, "wave": 5, "interval": 3.7, "cap": 24, "ground": Color("344f69"), "stone": Color("65889d"), "accent": Color("83d9ff")},
+	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 1, "kills": 40, "health": 155.0, "boss_health": 2180.0, "wave": 6, "interval": 3.5, "cap": 30, "ground": Color("4c425f"), "stone": Color("8e759e"), "accent": Color("d2aaff")},
+	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 1, "kills": 48, "health": 200.0, "boss_health": 3000.0, "wave": 7, "interval": 3.3, "cap": 36, "ground": Color("64494b"), "stone": Color("a88175"), "accent": Color("ffb975")},
+]
+const CAMPAIGN_ARENA_HALF := 34.0
+const CAMPAIGN_XP_FOR_LEVEL := 36
+const CAMPAIGN_XP_LEVEL_STEP := 15
+const CAMPAIGN_XP_PER_KILL := 12
+const CAMPAIGN_BOSS_CRYSTALS := 8
+const CAMPAIGN_POWER_UPGRADE := 0.24
+const CAMPAIGN_HASTE_UPGRADE := 0.18
+const CAMPAIGN_REACH_UPGRADE := 0.75
+const CAMPAIGN_LEVEL_HEAL := 18.0
+const ARCANE_BOUNCE_RANGE := 12.0
+
 # Game design settings. Distances in world units, times in seconds.
 const ARENA_HALF := 48.0
 const RUN_DURATION := 600.0

@@ -2,13 +2,14 @@ extends "res://scripts/enemy.gd"
 
 const GameConsts = preload("res://scripts/consts.gd")
 var special_hit_cooldown := 0.0
+var boss_title := "FINAL BOSS"
 
 func _ready() -> void:
 	super._ready()
 	contact_damage = GameConsts.BOSS_CONTACT_DAMAGE
 	add_to_group("bosses")
 	var title := Label3D.new()
-	title.text = "FINAL BOSS"
+	title.text = boss_title.to_upper()
 	title.position.y = 2.2
 	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	title.font_size = 48
