@@ -100,8 +100,8 @@ func set_status(message: String) -> void:
 	status_panel.visible = not message.is_empty()
 
 func set_balances(balances: Array[int]) -> void:
-	wallet[0].text = "◆ %d Green" % balances[0]
-	wallet[1].text = "◆ %d Blue" % balances[1]
+	wallet[0].text = "%d Green" % balances[0]
+	wallet[1].text = "%d Blue" % balances[1]
 
 func set_vitals(current_health: float, current_level: int, xp: int, goal: int) -> void:
 	health.value = current_health
@@ -116,7 +116,7 @@ func set_weapon(weapon: Dictionary) -> void:
 	weapon_detail.text = "Auto-fire  ·  %.0fm range" % weapon.range
 
 func set_controls(in_arena: bool) -> void:
-	var look := "Mouse / ← → Look" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click or ← → to look"
+	var look := "Mouse or Left/Right to look" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click or use Left/Right to look"
 	controls.text = "WASD Move   ·   %s   ·   Space Jump   ·   E Dash   ·   P Pause" % look if in_arena else "WASD Move   ·   %s   ·   P Pause" % look
 
 func flash(message: String, color: Color = GOLD) -> void:

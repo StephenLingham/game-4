@@ -71,7 +71,7 @@ func _run() -> void:
 	await _frames(43)
 	var partial := game.costs_remaining[1]
 	_expect(partial > 0 and partial < Rules.WEAPONS[1].cost, "standing on Fireball's square pays gradually")
-	_expect(game.purse_label.visible and game.purse_label.text == "◆ %d" % game.balances[0], "the animated overhead counter tracks the crystal balance")
+	_expect(game.purse_label.visible and game.purse_label.text == str(game.balances[0]), "the animated overhead counter tracks the crystal balance")
 	_expect(game.world.pad_counts[1].text == str(partial), "the floor count decreases with each payment")
 	await _snapshot("crystal_payment")
 	game.player.position = Vector3(0, 0.04, 0)

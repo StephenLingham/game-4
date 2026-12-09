@@ -191,7 +191,7 @@ func _refresh_pad(index: int) -> void:
 
 func _show_purse(currency: int) -> void:
 	var color: Color = Rules.CRYSTAL_COLORS[currency]
-	purse_label.text = "◆ %d" % balances[currency]
+	purse_label.text = str(balances[currency])
 	purse_label.modulate = color
 	purse_label.show()
 	if purse_tween and purse_tween.is_valid():
