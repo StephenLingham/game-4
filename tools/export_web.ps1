@@ -16,6 +16,7 @@ $html = [System.IO.File]::ReadAllText($htmlPath)
 $marker = 'engine.startGame({'
 if (-not $html.Contains($marker)) { throw 'Godot loader entry point is missing' }
 $html = [regex]::Replace($html, "(?m)^\s*'mainPack': 'index\.pck\?v=[a-f0-9]+',\r?\n", '')
+$html = $html.Replace('<title>Arena Shooter</title>', '<title>Spellgarden</title>')
 $html = $html.Replace($marker, $marker + "`n`t`t`t'mainPack': 'index.pck?v=$packVersion',")
 [System.IO.File]::WriteAllText($htmlPath, $html)
 Write-Output "Web package ready: index.pck?v=$packVersion"

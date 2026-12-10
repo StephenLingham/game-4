@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const EnemyConsts = preload("res://scripts/consts.gd")
+const MageArt = preload("res://scripts/mage_art.gd")
 
 signal died(enemy: Node, position: Vector3, attack_id: int, damage_amount: float)
 signal damage_dealt(actual_damage: float, hit_damage: float)
@@ -21,6 +22,10 @@ var health_bar_fill: MeshInstance3D
 var health_bar_material: StandardMaterial3D
 var health_bar_text: Label3D
 var freeze_timer := 0.0
+var slow_timer := 0.0
+var slow_fraction := 0.0
+var campaign_style := false
+var campaign_runner := false
 var defeated := false
 var vortex_hold_timer := 0.0
 var vortex_hold_point := Vector3.ZERO
@@ -63,6 +68,11 @@ func _build_cube() -> void:
 	visual = Node3D.new()
 	visual.position.y = 0.68
 	appearance_root.add_child(visual)
+	if campaign_style:
+		_build_familiar()
+		_build_health_bar()
+		_build_ice_shell()
+		return
 	var body := MeshInstance3D.new()
 	var cube := BoxMesh.new()
 	cube.size = Vector3(1.35, 1.35, 1.35)
@@ -90,6 +100,34 @@ func _build_cube() -> void:
 		eye.add_child(pupil)
 	_build_health_bar()
 	_build_ice_shell()
+
+func _build_familiar() -> void:
+	var shape_size := Vector3(1.38, 1.32, 1.32)
+	if campaign_runner:
+		shape_size = Vector3(1.12, 1.24, 1.32)
+	var body := MageArt.ball(visual, Vector3.ZERO, shape_size, Color.WHITE)
+	body_material = _mat(Color.WHITE)
+	body_material.emission_enabled = true
+	body_material.emission_energy_multiplier = 0.20
+	body.material_override = body_material
+	var belly_color := Color("fff0d2")
+	MageArt.ball(visual, Vector3(0, -0.25, -0.46), Vector3(0.67, 0.47, 0.45), belly_color)
+	for side in [-1, 1]:
+		var ear := MageArt.gem(visual, Vector3(0.39 * side, 0.55, 0), Vector3(0.32, 0.69 if campaign_runner else 0.49, 0.32), Color("f3b9db"))
+		ear.rotation.z = -0.40 * side
+		MageArt.ball(visual, Vector3(0.24 * side, 0.13, -0.59), Vector3(0.32, 0.34, 0.18), Color("fff8ec"))
+		MageArt.ball(visual, Vector3(0.22 * side, 0.12, -0.68), Vector3(0.16, 0.21, 0.08), Color("33304f"))
+		MageArt.ball(visual, Vector3(0.34 * side, -0.12, -0.56), Vector3(0.23, 0.12, 0.09), Color("ffafbf"))
+		MageArt.ball(visual, Vector3(0.43 * side, -0.48, -0.29), Vector3(0.45, 0.39, 0.48), belly_color)
+	MageArt.gem(visual, Vector3(0, 0.43, -0.44), Vector3(0.24, 0.32, 0.18), Color("fff0ad"), true)
+	if is_in_group("bosses"):
+		MageArt.column(visual, Vector3(0, 0.72, 0), 0.35, 0.41, 0.16, Color("ffc86a"))
+		for index in 5:
+			var point := Vector3.FORWARD.rotated(Vector3.UP, index * TAU / 5.0) * 0.32
+			MageArt.gem(visual, point + Vector3.UP * 0.88, Vector3(0.18, 0.48, 0.18), Color("ffe292"))
+	for part: MeshInstance3D in visual.get_children():
+		if part != body:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_health_bar() -> void:
 	health_bar_root = Node3D.new()
@@ -141,6 +179,9 @@ func _update_health_bar() -> void:
 	health_bar_material.albedo_color = bar_color
 	health_bar_material.emission = bar_color
 	health_bar_text.text = "%d / %d" % [maxi(0, int(ceil(health))), int(round(max_health))]
+	if campaign_style:
+		health_bar_text.visible = is_in_group("bosses")
+		health_bar_root.visible = not emerging and (health < max_health or is_in_group("bosses"))
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -173,7 +214,7 @@ func _advance_emergence(delta: float) -> void:
 	appearance_root.position.y = lerpf(-EnemyConsts.ENEMY_EMERGENCE_DEPTH, 0.0, eased)
 	if progress >= 1.0:
 		emerging = false
-		health_bar_root.visible = true
+		health_bar_root.visible = not campaign_style or health < max_health or is_in_group("bosses")
 		collision_layer = 4
 		collision_mask = 1 | 2
 
@@ -182,6 +223,7 @@ func _physics_process(delta: float) -> void:
 		return
 	touch_cooldown = maxf(0.0, touch_cooldown - delta)
 	freeze_timer = maxf(0.0, freeze_timer - delta)
+	slow_timer = maxf(0.0, slow_timer - delta)
 	ice_shell.visible = freeze_timer > 0.0
 	var was_held := vortex_hold_timer > 0.0
 	vortex_hold_timer = maxf(0.0, vortex_hold_timer - delta)
@@ -208,8 +250,9 @@ func _physics_process(delta: float) -> void:
 	var contact_radius := 0.7 + 0.675 * scale.x
 	if offset.length() > contact_radius:
 		var direction := offset.normalized()
-		velocity.x = move_toward(velocity.x, direction.x * move_speed, 12.0 * delta)
-		velocity.z = move_toward(velocity.z, direction.z * move_speed, 12.0 * delta)
+		var speed := move_speed * (1.0 - slow_fraction if slow_timer > 0.0 else 1.0)
+		velocity.x = move_toward(velocity.x, direction.x * speed, 12.0 * delta)
+		velocity.z = move_toward(velocity.z, direction.z * speed, 12.0 * delta)
 		# Godot's forward axis is -Z, the same face the eyes are attached to.
 		look_at(global_position + direction, Vector3.UP)
 	else:
@@ -265,6 +308,10 @@ func apply_directional_knockback(direction: Vector3, force: float) -> void:
 func freeze(duration: float) -> void:
 	freeze_timer = maxf(freeze_timer, duration)
 	ice_shell.visible = freeze_timer > 0.0
+
+func slow(fraction: float, duration: float) -> void:
+	slow_fraction = maxf(slow_fraction if slow_timer > 0.0 else 0.0, fraction)
+	slow_timer = maxf(slow_timer, duration)
 
 func pull_toward(point: Vector3, force: float, delta: float, source: Node3D = null) -> void:
 	if defeated or emerging:

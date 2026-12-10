@@ -1,15 +1,39 @@
 # Balance and tuning
 
-## Armory campaign
+## Spellgarden campaign
 
-Tune `WEAPONS`, `ARENAS` and the `CAMPAIGN_*` settings in `scripts/consts.gd`. Arena bosses appear after 24, 32, 40 and 48 kills respectively. The first arena gives one green crystal per regular kill. Later arenas give one blue crystal per regular kill. Every boss drops eight crystals of its arena's color. The Armory charges 12 green crystals for Fireball, 24 green for Arcane Bolt, and 20 blue for Frost Shard.
+Tune spell stats, arena settings and the `CAMPAIGN_*` constants in `scripts/consts.gd`. An arena ends at 300 seconds. Its guardian appears at 225 seconds and drops 12 crystals on defeat. Every third regular enemy defeated drops one crystal of the arena's color. Surviving awards another 10 and opens the next portal. Early exits keep all collected crystals.
 
-Regular enemies drop 12 XP. Level 2 takes 36 XP, and each later level costs 15 more XP than the previous one. Power adds 24% of base damage, Haste adds 18% of base fire rate, and Reach adds 0.75m to the pickup radius. Run upgrades expire when the player returns to the Armory.
+Regular enemies drop 12 XP. Level 2 takes 42 XP, and each later level costs 14 more than the last. An upgrade raises one eligible stat, increases that spell's rank by one and restores 8 HP. All equipped spells begin the visit at rank 1 and cap at rank 10. Once every equipped spell is at the cap, 84 XP restores 6 HP. Zap gains 23 damage per damage upgrade. Critical hits deal double damage.
 
-The automated campaign playthrough beats the Verdant Ruins boss using Zap, earns green crystals and XP, buys Fireball, and earns blue crystals in Azure Basin. It also checks the later currency tiers and verifies the number of enemies hit by Zap, Fireball and Arcane Bolt on a controlled layout.
+| Minute | Wave size in Verdant | Seconds between waves | Verdant population cap | Other arenas' base cap | Regular enemy HP multiplier outside Verdant |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4 | 4.80 | 15 | 15 | 1.00× |
+| 2 | 5 | 4.15 | 23 | 23 | 1.36× |
+| 3 | 6 | 3.60 | 28 | 32 | 1.78× |
+| 4 | 7 | 3.05 | 32 | 42 | 2.35× |
+| 5 | 8 | 2.55 | 39 | 56 | 2.95× |
+
+Azure, Amethyst and Cinder add 1, 2 and 3 enemies per wave and 4, 8 and 12 to the population target. Regular enemies start at 4.5–5.6 m/s by arena and gain 0.30 m/s per minute on spawn. Runners move 2.4 m/s faster with 76% of standard health. Contact damage ranges from 9 HP in Verdant to 14 HP in Cinder. Regeneration falls from 0.85 to 0.20 HP/s over the five minutes.
+
+The automated pilots use the production combat, movement, pickups and upgrades. Later-arena pilots start with a representative loadout from the earlier crystal tiers. The collector chases drops without dodging. The cautious pilot checks escape routes near enemies.
+
+| Arena and pilot | Seed | Result | Lowest HP | Defeats |
+| --- | ---: | --- | ---: | ---: |
+| Verdant, cautious, Zap | 1337 | Clear at 5:00 | 91.0 | 439 |
+| Verdant, collector, Zap | 11 | Defeated at 2:17.85 | 0 | 150 |
+| Verdant, runner, Zap and Fireball | 11 | Clear at 5:00 | 100.0 | 542 |
+| Azure, runner | 11 | Clear at 5:00 | 78.0 | 627 |
+| Amethyst, runner | 27 | Clear at 5:00 | 75.5 | 713 |
+| Cinder, runner | 1337 | Clear at 5:00 | 70.1 | 794 |
+| Cinder, cautious | 18 | Defeated at 4:45.30 | 0 | 708 |
+| Cinder, runner with Fire Blast and Tornado | 27 | Clear at 5:00 | 45.0 | 795 |
+
+The campaign test covers the room transitions, spell purchases, four-slot loadout, level cap, old saves, all ten spells and the five-minute timer. The full-run pilot can be replayed with the following commands.
 
 ```powershell
 godot --headless --path . --fixed-fps 60 --script tests/campaign_test.gd
+godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious
 ```
 
 ## Previous survival mode

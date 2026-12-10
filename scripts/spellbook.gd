@@ -1,0 +1,178 @@
+extends Node3D
+
+const Rules = preload("res://scripts/consts.gd")
+const Art = preload("res://scripts/mage_art.gd")
+const Shot = preload("res://scripts/spell_shot.gd")
+const Enemy = preload("res://scripts/enemy.gd")
+const Player = preload("res://scripts/player.gd")
+
+var player: Player
+var spells: Array[Dictionary] = []
+var field: Node3D
+var orbs: Array[MeshInstance3D] = []
+var orbit_angle := 0.0
+var orbit_time := 0.0
+var next_orb_hit: Dictionary = {}
+
+func loadout(indices: Array[int]) -> void:
+	spells.clear()
+	for index in indices:
+		var spell: Dictionary = Rules.WEAPONS[index]
+		var stats := {}
+		for stat in spell.stats:
+			stats[stat] = spell.stats[stat][0]
+		spells.append({"data": spell, "stats": stats, "level": 1, "clock": 0.0})
+	_refresh_visuals()
+
+func next_stat(spell: Dictionary, stat: String) -> float:
+	var value: float = spell.stats[stat] + spell.data.stats[stat][1]
+	if stat == "crit":
+		return minf(value, Rules.CRIT_CHANCE_CAP)
+	if stat == "slow":
+		return minf(value, 0.65)
+	return value
+
+func available_upgrades() -> Array[Dictionary]:
+	var offers: Array[Dictionary] = []
+	for spell in spells:
+		if spell.level >= Rules.MAX_WEAPON_LEVEL:
+			continue
+		for stat in spell.stats:
+			var value := next_stat(spell, stat)
+			if value > float(spell.stats[stat]) + 0.001:
+				offers.append({"spell": spell, "stat": stat, "value": value})
+	return offers
+
+func apply_upgrade(offer: Dictionary) -> void:
+	var spell: Dictionary = offer.spell
+	spell.stats[offer.stat] = offer.value
+	spell.level += 1
+	_refresh_visuals()
+
+static func stat_text(stat: String, value: float) -> String:
+	match stat:
+		"crit", "slow":
+			return "%.0f%%" % (value * 100.0)
+		"rate":
+			return "%.2f/s" % value
+		"spin":
+			return "%.2f rev/s" % value
+		"radius", "size":
+			return "%.2f m" % value
+		"push":
+			return "%.1f" % value
+		_:
+			return str(roundi(value))
+
+func step(delta: float) -> void:
+	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
+	for spell in spells:
+		if spell.data.id == "spinning_orbs":
+			_spin_orbs(spell, enemies, delta)
+			continue
+		if spell.data.id == "arcane_field":
+			field.position = Vector3(player.position.x, 0.04, player.position.z)
+		spell.clock = maxf(0.0, spell.clock - delta)
+		if spell.clock > 0.0:
+			continue
+		var cast := _pulse_field(spell, enemies) if spell.data.id == "arcane_field" else _cast_volley(spell, enemies)
+		if cast:
+			spell.clock = 1.0 / float(spell.stats.rate)
+
+func _cast_volley(spell: Dictionary, enemies: Array[Node]) -> bool:
+	var data: Dictionary = spell.data
+	var origin := player.muzzle.global_position
+	var fan: bool = data.id == "ice_shard"
+	var count := int(spell.stats.get("count", 1))
+	var targets := _targets(enemies, origin, data.range, 1 if fan else count)
+	if targets.is_empty():
+		return false
+	var aim := (Shot.aim_point(targets[0]) - origin).normalized()
+	player.aim_avatar(aim)
+	if fan:
+		for index in count:
+			var spread := minf(8.0, 58.0 / maxf(1, count - 1))
+			var angle := deg_to_rad(spread * (index - (count - 1) * 0.5))
+			_spawn_shot(spell, origin, aim.rotated(Vector3.UP, angle))
+	else:
+		for enemy in targets:
+			var direction := (Shot.aim_point(enemy) - origin).normalized()
+			_spawn_shot(spell, origin, direction, enemy if data.id == "arcane_missile" else null)
+	return true
+
+func _targets(enemies: Array[Node], origin: Vector3, radius: float, count: int) -> Array[Enemy]:
+	var candidates: Array[Enemy] = []
+	for enemy: Enemy in enemies:
+		if Shot.can_hit(enemy) and origin.distance_squared_to(Shot.aim_point(enemy)) <= radius * radius:
+			candidates.append(enemy)
+	candidates.sort_custom(func(a: Enemy, b: Enemy) -> bool:
+		return origin.distance_squared_to(Shot.aim_point(a)) < origin.distance_squared_to(Shot.aim_point(b)))
+	var chosen: Array[Enemy] = []
+	for enemy in candidates:
+		var ray := PhysicsRayQueryParameters3D.create(origin, Shot.aim_point(enemy), 1)
+		if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			chosen.append(enemy)
+			if chosen.size() == count:
+				break
+	return chosen
+
+func _spawn_shot(spell: Dictionary, origin: Vector3, direction: Vector3, target: Enemy = null) -> void:
+	var shot := Shot.new()
+	shot.position = to_local(origin)
+	shot.direction = direction
+	shot.spell = spell.data
+	shot.stats = spell.stats.duplicate()
+	shot.target = target
+	shot.shooter = player
+	add_child(shot)
+
+func _pulse_field(spell: Dictionary, enemies: Array[Node]) -> bool:
+	var pulsed := false
+	var radius: float = spell.stats.size
+	for enemy: Enemy in enemies:
+		var offset := enemy.position - player.position
+		if Shot.can_hit(enemy) and Vector2(offset.x, offset.z).length_squared() <= radius * radius:
+			Shot.cast_damage(enemy, spell.stats, player.global_position)
+			pulsed = true
+	if pulsed:
+		var pulse := Art.ring(self, field.position + Vector3.UP * 0.03, radius, 0.072, spell.data.color)
+		pulse.scale *= 0.22
+		var tween := pulse.create_tween()
+		tween.tween_property(pulse, "scale", Vector3.ONE, 0.26)
+		tween.tween_callback(pulse.queue_free)
+	return pulsed
+
+func _spin_orbs(spell: Dictionary, enemies: Array[Node], delta: float) -> void:
+	orbit_angle = fposmod(orbit_angle + float(spell.stats.spin) * TAU * delta, TAU)
+	orbit_time += delta
+	# Prune expired and dead entries so the contact table stays bounded during a run.
+	for id in next_orb_hit.keys():
+		if next_orb_hit[id] <= orbit_time:
+			next_orb_hit.erase(id)
+	for index in orbs.size():
+		var angle := orbit_angle + TAU * index / orbs.size()
+		var spot := to_local(player.global_position) + Vector3.UP * 0.82 + Vector3(cos(angle), 0, sin(angle)) * float(spell.data.range)
+		orbs[index].position = spot
+		orbs[index].rotate_y(delta * 4.0)
+		for enemy: Enemy in enemies:
+			if not Shot.can_hit(enemy) or next_orb_hit.has(enemy.get_instance_id()):
+				continue
+			if to_global(spot).distance_squared_to(Shot.aim_point(enemy)) < (0.62 + 0.68 * enemy.scale.x) ** 2:
+				Shot.cast_damage(enemy, spell.stats, player.global_position)
+				next_orb_hit[enemy.get_instance_id()] = orbit_time + 0.30
+
+func _refresh_visuals() -> void:
+	for orb in orbs:
+		orb.queue_free()
+	orbs.clear()
+	if is_instance_valid(field):
+		field.queue_free()
+		field = null
+	for spell in spells:
+		if spell.data.id == "spinning_orbs":
+			for index in int(spell.stats.orbs):
+				var orb := Art.gem(self, to_local(player.global_position), Vector3(0.67, 0.92, 0.67), spell.data.color, true)
+				Art.ring(orb, Vector3.ZERO, 0.61, 0.10, Color("ffffd6"))
+				orbs.append(orb)
+		elif spell.data.id == "arcane_field":
+			field = Art.sigil(self, Vector3(player.position.x, 0.04, player.position.z), spell.stats.size, Color(spell.data.color, 0.73))

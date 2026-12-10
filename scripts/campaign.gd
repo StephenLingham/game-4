@@ -6,22 +6,24 @@ const HUD = preload("res://scripts/campaign_hud.gd")
 const Player = preload("res://scripts/player.gd")
 const Enemy = preload("res://scripts/enemy.gd")
 const Boss = preload("res://scripts/boss.gd")
-const Shot = preload("res://scripts/fireball.gd")
 const Pickup = preload("res://scripts/pickup.gd")
-const CRYSTAL_KINDS := ["crystal_green", "crystal_blue"]
+const Spellbook = preload("res://scripts/spellbook.gd")
+const Art = preload("res://scripts/mage_art.gd")
 const ARMORY := -1
+const PORTAL_HALL := -2
 
-enum Menu { CLOSED, LOADOUT, LEVEL_UP, PAUSE }
+enum Menu { CLOSED, LOADOUT, LEVEL_UP, PAUSE, RESULTS }
 
 var progress_path := "user://armory_progress.cfg"
-var balances: Array[int] = [0, 0]
+var balances: Array[int] = [0, 0, 0, 0]
 var costs_remaining: Array[int] = []
 var open_arenas := 1
-var equipped := 0
+var equipped: Array[int] = [0]
 
 var world: Region
 var player: Player
 var hud: HUD
+var spellbook: Spellbook
 var arena := ARMORY
 var menu := Menu.CLOSED
 var restore_look := false
@@ -31,14 +33,15 @@ var level := 1
 var xp := 0
 var xp_goal := Rules.CAMPAIGN_XP_FOR_LEVEL
 var health := Rules.PLAYER_MAX_HEALTH
-var damage_multiplier := 1.0
-var attack_speed := 1.0
-var collection_radius := Rules.INITIAL_COLLECTION_RADIUS
-var fire_clock := 0.0
+var elapsed := 0.0
 var wave_clock := 0.0
 var kills := 0
+var enemy_crystal_progress := 0
+var run_crystals := 0
 var boss_spawned := false
 var boss_defeated := false
+var won := false
+var pending_upgrades: Array[Dictionary] = []
 
 var active_pad := -1
 var spend_clock := 0.0
@@ -47,6 +50,7 @@ var purse_tween: Tween
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_window().title = "Spellgarden"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_load_progress()
 	hud = HUD.new()
@@ -58,30 +62,32 @@ func _physics_process(delta: float) -> void:
 		return
 	if arena == ARMORY:
 		_update_armory(delta)
+	elif arena == PORTAL_HALL:
+		_update_portal_hall()
 	else:
 		_update_arena(delta)
-	hud.set_controls(arena != ARMORY)
+	hud.set_controls(arena >= 0)
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or switching:
 		return
 	if event.is_action_pressed("ui_cancel") or event.physical_keycode == KEY_P:
-		if menu == Menu.CLOSED:
-			_show_pause()
-		elif menu == Menu.PAUSE:
-			_close_menu()
+		match menu:
+			Menu.CLOSED: _show_pause()
+			Menu.PAUSE: _close_menu()
+			Menu.LOADOUT: _return_to(PORTAL_HALL)
 		get_viewport().set_input_as_handled()
 	elif menu != Menu.CLOSED and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		hud.choose_option(event.keycode - KEY_1)
 		get_viewport().set_input_as_handled()
 
-func _queue_region(destination: int, notice := "") -> void:
+func _queue_region(destination: int) -> void:
 	if switching:
 		return
 	switching = true
-	_change_region.call_deferred(destination, notice)
+	_change_region.call_deferred(destination)
 
-func _change_region(destination: int, notice := "") -> void:
+func _change_region(destination: int) -> void:
 	if is_instance_valid(world):
 		world.free()
 	arena = destination
@@ -92,37 +98,48 @@ func _change_region(destination: int, notice := "") -> void:
 	player = Player.new()
 	player.name = "Player"
 	player.third_person = true
-	player.in_armory = arena == ARMORY
-	if arena == ARMORY:
-		world.build_armory(open_arenas)
-		player.position = Vector3(0, 0.04, 6.8)
-	else:
-		world.build_arena(arena)
-		player.position = Vector3(0, 0.04, Rules.CAMPAIGN_ARENA_HALF - 10.0)
+	player.in_armory = arena < 0
+	match arena:
+		ARMORY:
+			world.build_armory()
+			player.position = Vector3(0, 0.04, 8.15)
+		PORTAL_HALL:
+			world.build_portal_hall(open_arenas)
+			player.position = Vector3(0, 0.04, 5.2)
+		_:
+			world.build_arena(arena)
+			player.position = Vector3(0, 0.04, 18.0)
 	world.add_child(player)
-	player.set_weapon_color(Rules.WEAPONS[equipped].color)
+	player.set_weapon_color(Rules.WEAPONS[equipped[0]].color)
 	player.hurt.connect(_on_hurt)
 	hud.set_balances(balances)
-	hud.set_controls(arena != ARMORY)
+	hud.set_controls(arena >= 0)
 	hud.set_status("")
-	if arena == ARMORY:
-		purse_label = world.word("", Color.WHITE, 0.012)
-		purse_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		purse_label.position.y = 2.64
-		purse_label.hide()
-		player.add_child(purse_label)
-		for index in costs_remaining.size():
-			_refresh_pad(index)
-		hud.set_location("The Armory", false, HUD.GOLD)
-		hud.objective.text = "Stand on a square to spend crystals"
-	else:
-		var stage: Dictionary = Rules.ARENAS[arena]
-		hud.set_location("%d   %s" % [arena + 1, stage.name], true, stage.accent)
-		hud.set_weapon(Rules.WEAPONS[equipped])
-		_update_arena_hud()
-		_show_loadout()
-	if not notice.is_empty():
-		hud.flash(notice)
+	hud.hide_notice()
+	match arena:
+		ARMORY:
+			purse_label = world.word("", Color.WHITE, 0.012)
+			purse_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			purse_label.position.y = 2.64
+			purse_label.hide()
+			player.add_child(purse_label)
+			for index in costs_remaining.size():
+				_refresh_pad(index)
+			hud.set_location("Spell Shop", false, HUD.GOLD)
+			hud.objective.text = "Stand on a spell tile to buy it  ·  Portal Hall ahead"
+		PORTAL_HALL:
+			hud.set_location("Portal Hall", false, HUD.GOLD)
+			hud.objective.text = "Pick an arena  ·  Survive 5:00 to open the next"
+		_:
+			var stage: Dictionary = Rules.ARENAS[arena]
+			hud.set_location(stage.name, true, stage.accent)
+			spellbook = Spellbook.new()
+			spellbook.player = player
+			world.add_child(spellbook)
+			spellbook.loadout(equipped)
+			hud.set_weapons(spellbook.spells)
+			_update_arena_hud()
+			_show_loadout()
 	switching = false
 
 func _reset_run() -> void:
@@ -130,21 +147,29 @@ func _reset_run() -> void:
 	xp = 0
 	xp_goal = Rules.CAMPAIGN_XP_FOR_LEVEL
 	health = Rules.PLAYER_MAX_HEALTH
-	damage_multiplier = 1.0
-	attack_speed = 1.0
-	collection_radius = Rules.INITIAL_COLLECTION_RADIUS
-	fire_clock = 0.0
+	elapsed = 0.0
 	wave_clock = 0.0
 	kills = 0
+	enemy_crystal_progress = 0
+	run_crystals = 0
 	boss_spawned = false
 	boss_defeated = false
+	won = false
+	pending_upgrades.clear()
 	active_pad = -1
 	spend_clock = 0.0
+	spellbook = null
 
-func _update_armory(delta: float) -> void:
+func _update_portal_hall() -> void:
 	var exit := world.armory_exit_at(player.position, open_arenas)
 	if exit >= 0:
 		_queue_region(exit)
+	elif player.position.distance_squared_to(Region.SHOP_PORTAL) < 1.45 ** 2:
+		_queue_region(ARMORY)
+
+func _update_armory(delta: float) -> void:
+	if world.armory_exit_at(player.position, 1) >= 0:
+		_queue_region(PORTAL_HALL)
 		return
 	var pad := _pad_at(player.position)
 	if pad != active_pad:
@@ -155,8 +180,8 @@ func _update_armory(delta: float) -> void:
 		purse_label.hide()
 		if pad >= 0:
 			_refresh_pad(pad)
-			spend_clock = 0.34
-			if costs_remaining[pad] > 0 and _can_pay_pad(pad):
+			spend_clock = 0.69
+			if costs_remaining[pad] > 0 and balances[Rules.WEAPONS[pad].currency] > 0:
 				_show_purse(Rules.WEAPONS[pad].currency)
 	if pad < 0:
 		hud.set_status("")
@@ -164,13 +189,11 @@ func _update_armory(delta: float) -> void:
 	var weapon: Dictionary = Rules.WEAPONS[pad]
 	var currency: int = weapon.currency
 	if costs_remaining[pad] == 0:
-		hud.set_status("%s unlocked  ·  %s" % [weapon.name, weapon.description])
-	elif not _can_pay_pad(pad):
-		hud.set_status("Unlock %s first" % Rules.WEAPONS[pad - 1].name)
+		hud.set_status("%s  ·  %s" % [weapon.name, weapon.description])
 	elif balances[currency] == 0:
-		hud.set_status("%s  ·  %d more %s crystals" % [weapon.name, costs_remaining[pad], ["green", "blue"][currency]])
+		hud.set_status("%s  ·  Need %d more %s crystals" % [weapon.name, costs_remaining[pad], Rules.CRYSTAL_NAMES[currency].to_lower()])
 	else:
-		hud.set_status("%s  ·  %d crystals remaining" % [weapon.name, costs_remaining[pad]])
+		hud.set_status("%s  ·  Paying %d %s crystals" % [weapon.name, costs_remaining[pad], Rules.CRYSTAL_NAMES[currency].to_lower()])
 		spend_clock -= delta
 		if spend_clock <= 0.0:
 			spend_clock += Rules.CRYSTAL_SPEND_INTERVAL
@@ -183,16 +206,12 @@ func _pad_at(at: Vector3) -> int:
 			return index
 	return -1
 
-func _can_pay_pad(pad: int) -> bool:
-	return pad == 0 or costs_remaining[pad - 1] == 0
-
 func _refresh_pad(index: int) -> void:
-	world.update_pad(index, costs_remaining[index], _can_pay_pad(index), active_pad == index)
+	world.update_pad(index, costs_remaining[index], active_pad == index)
 
 func _show_purse(currency: int) -> void:
-	var color: Color = Rules.CRYSTAL_COLORS[currency]
 	purse_label.text = str(balances[currency])
-	purse_label.modulate = color
+	purse_label.modulate = Rules.CRYSTAL_COLORS[currency]
 	purse_label.show()
 	if purse_tween and purse_tween.is_valid():
 		purse_tween.kill()
@@ -204,234 +223,275 @@ func _spend_crystal(pad: int, currency: int) -> void:
 	balances[currency] -= 1
 	costs_remaining[pad] -= 1
 	_show_purse(currency)
-	var color: Color = Rules.CRYSTAL_COLORS[currency]
-	var gem := MeshInstance3D.new()
-	gem.mesh = world.crystal_mesh()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = color
-	gem.material_override = material
-	world.add_child(gem)
-	gem.global_position = purse_label.global_position + Vector3.UP * 0.32
+	var gem := Art.gem(world, purse_label.global_position + Vector3.UP * 0.32, Vector3(0.32, 0.51, 0.32), Rules.CRYSTAL_COLORS[currency], true)
 	var slide := gem.create_tween().set_parallel()
 	slide.tween_property(gem, "position", Region.PAD_POSITIONS[pad] + Vector3.UP * 0.18, 0.33).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	slide.tween_property(gem, "rotation:y", TAU, 0.33)
-	slide.tween_property(gem, "scale", Vector3.ONE * 0.36, 0.33)
+	slide.tween_property(gem, "scale", Vector3.ONE * 0.14, 0.33)
 	slide.chain().tween_callback(gem.queue_free)
 	hud.set_balances(balances)
 	_refresh_pad(pad)
 	if costs_remaining[pad] == 0:
 		var weapon: Dictionary = Rules.WEAPONS[pad]
 		hud.flash("%s unlocked" % weapon.name, weapon.color)
-		if pad + 1 < costs_remaining.size():
-			_refresh_pad(pad + 1)
 	_save_progress()
 
-func _update_arena(delta: float) -> void:
-	var at := player.position
-	if at.z > Rules.CAMPAIGN_ARENA_HALF - 1.4 and absf(at.x) < Region.GATE_HALF_WIDTH:
-		_queue_region(ARMORY, "Returned to the Armory")
-		return
-	health = minf(Rules.PLAYER_MAX_HEALTH, health + delta * Rules.HEALTH_REGEN_START)
-	var stage: Dictionary = Rules.ARENAS[arena]
-	if not boss_defeated:
-		wave_clock -= delta
-		if wave_clock <= 0.0:
-			wave_clock = stage.interval
-			var living := get_tree().get_node_count_in_group("enemies")
-			var wave_size: int = maxi(0, mini(stage.wave, stage.cap - living))
-			if wave_size > 0:
-				_spawn_wave(wave_size)
-		if kills >= stage.kills and not boss_spawned:
-			boss_spawned = true
-			_spawn_enemy(_spawn_position(), 0.0, true)
-			hud.flash("%s approaches" % stage.boss, stage.accent)
-	fire_clock -= delta
-	if fire_clock <= 0.0:
-		_try_auto_fire()
-	_update_arena_hud()
+func _minute() -> int:
+	return clampi(floori(elapsed / 60.0), 0, Rules.CAMPAIGN_WAVES.size() - 1)
 
-func _try_auto_fire() -> void:
-	var weapon: Dictionary = Rules.WEAPONS[equipped]
-	var origin := player.muzzle.global_position
-	var nearest := float(weapon.range) ** 2
-	var aim := Vector3.ZERO
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy.defeated or enemy.emerging:
-			continue
-		var center: Vector3 = enemy.global_position + Vector3.UP * 0.68 * enemy.scale.y
-		var distance := center.distance_squared_to(origin)
-		if distance >= nearest:
-			continue
-		var query := PhysicsRayQueryParameters3D.create(origin, center, 1)
-		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
-			continue
-		nearest = distance
-		aim = center - origin
-	if aim.is_zero_approx():
+func _update_arena(delta: float) -> void:
+	elapsed = minf(Rules.CAMPAIGN_DURATION, elapsed + delta)
+	if elapsed >= Rules.CAMPAIGN_DURATION - 0.00001:
+		elapsed = Rules.CAMPAIGN_DURATION
+		_finish_run(true)
 		return
-	fire_clock = weapon.interval / attack_speed
-	player.aim_avatar(aim)
-	var projectile := Shot.new()
-	projectile.position = origin
-	projectile.set_weapon(weapon)
-	projectile.setup(aim, weapon.damage * damage_multiplier, weapon.blast, weapon.bounces, 0.0, player)
-	world.add_child(projectile)
+	var minute := _minute()
+	health = minf(Rules.PLAYER_MAX_HEALTH, health + delta * Rules.CAMPAIGN_REGEN[minute])
+	var stage: Dictionary = Rules.ARENAS[arena]
+	wave_clock -= delta
+	if wave_clock <= 0.0:
+		wave_clock += Rules.CAMPAIGN_WAVE_INTERVALS[minute]
+		var living := get_tree().get_node_count_in_group("enemies")
+		var caps := Rules.CAMPAIGN_VERDANT_CAPS if arena == 0 else Rules.CAMPAIGN_WAVE_CAPS
+		var wave_size := mini(Rules.CAMPAIGN_WAVES[minute] + stage.wave_bonus, caps[minute] + stage.cap_bonus - living)
+		if wave_size > 0:
+			_spawn_wave(wave_size)
+	if not boss_spawned and elapsed >= Rules.CAMPAIGN_BOSS_TIME - 0.00001:
+		boss_spawned = true
+		_spawn_enemy(_spawn_position(), 0.0, true)
+		hud.flash("%s approaches" % stage.boss, stage.accent)
+	spellbook.step(delta)
+	_update_arena_hud()
 
 func _spawn_position() -> Vector3:
 	var at := Vector2(player.position.x, player.position.z)
 	var velocity := Vector2(player.velocity.x, player.velocity.z)
 	var forward := velocity.length_squared() > 0.25 and randf() < Rules.ENEMY_SPAWN_FORWARD_CHANCE
-	var edge := Rules.CAMPAIGN_ARENA_HALF - 5.0
+	var edge := Rules.CAMPAIGN_ARENA_HALF - 5.3
 	for attempt in 28:
 		var angle := randf() * TAU
 		if forward and attempt < 14:
 			angle = velocity.angle() + randf_range(-Rules.ENEMY_SPAWN_FORWARD_HALF_ANGLE, Rules.ENEMY_SPAWN_FORWARD_HALF_ANGLE)
-		var point := at + Vector2.from_angle(angle) * randf_range(13.0, 20.0)
+		var point := at + Vector2.from_angle(angle) * randf_range(12.0, 19.0)
 		if absf(point.x) < edge and absf(point.y) < edge:
 			return Vector3(point.x, 0.06, point.y)
 	var fallback := at - at.normalized() * 15.0 if at.length() > 5.0 else at + Vector2(15.0, 0)
 	return Vector3(fallback.x, 0.06, fallback.y)
 
 func _spawn_wave(count: int) -> void:
-	var center := _spawn_position()
-	var heading := randf() * TAU
-	for index in count:
-		var angle := heading + float(index) * TAU / maxf(1.0, count)
-		var offset := Vector3(cos(angle), 0, sin(angle)) * (2.5 if count > 1 else 0.0)
-		_spawn_enemy(center + offset, float(index) * Rules.ENEMY_EMERGENCE_STAGGER)
+	var clump_count := ceili(float(count) / 5.0)
+	for clump in clump_count:
+		var size := (count + clump_count - 1 - clump) / clump_count
+		var center := _spawn_position()
+		var heading := randf() * TAU
+		for index in size:
+			var angle := heading + float(index) * TAU / size
+			var offset := Vector3(cos(angle), 0, sin(angle)) * (2.1 if size > 1 else 0.0)
+			_spawn_enemy(center + offset, float(index) * Rules.ENEMY_EMERGENCE_STAGGER)
 
 func _spawn_enemy(at: Vector3, emergence_delay: float, is_boss := false) -> Enemy:
 	var stage: Dictionary = Rules.ARENAS[arena]
+	var minute := _minute()
 	var enemy: Enemy
 	if is_boss:
 		var boss := Boss.new()
 		boss.boss_title = stage.boss
+		boss.add_to_group("bosses")
 		enemy = boss
 	else:
 		enemy = Enemy.new()
+		var runner_factor := Rules.CAMPAIGN_VERDANT_RUNNER_FACTOR if arena == 0 else 1.0
+		enemy.campaign_runner = randf() < Rules.CAMPAIGN_RUNNER_CHANCE[minute] * runner_factor
+	enemy.campaign_style = true
 	enemy.add_to_group("enemies")
 	enemy.position = at
 	world.add_child(enemy)
-	var color: Color = stage.accent
-	enemy.setup(player, arena, stage.boss_health if is_boss else stage.health, color.lightened(0.26) if is_boss else color.darkened(randf_range(0.16, 0.48)))
+	var accent: Color = stage.accent
+	var color := accent.darkened(0.36)
+	if enemy.campaign_runner:
+		color = Color("d76391")
+	var health_curve := Rules.CAMPAIGN_VERDANT_HEALTH_SCALE if arena == 0 else Rules.CAMPAIGN_HEALTH_SCALE
+	var enemy_health: float = float(stage.health) * health_curve[minute]
+	enemy.setup(player, arena, stage.boss_health if is_boss else enemy_health * (0.76 if enemy.campaign_runner else 1.0), color)
 	if is_boss:
-		enemy.scale = Vector3.ONE * 2.25
-		enemy.move_speed = 4.7 + float(arena) * 0.38
+		enemy.scale = Vector3.ONE * 2.30
+		enemy.move_speed = stage.speed + 2.55
 	else:
-		enemy.move_speed += float(arena) * 0.47
+		enemy.move_speed = stage.speed + minute * Rules.CAMPAIGN_SPEED_STEP + (Rules.CAMPAIGN_RUNNER_SPEED if enemy.campaign_runner else 0.0)
+		enemy.contact_damage = stage.contact
 	enemy.begin_emergence(emergence_delay)
 	enemy.died.connect(_on_enemy_died)
+	var halo := Art.ring(world, Vector3(at.x, 0.055, at.z), 1.6 if is_boss else 0.86, 0.067, accent)
+	var fade := halo.create_tween()
+	fade.tween_property(halo, "scale", Vector3.ONE * 0.38, emergence_delay + Rules.ENEMY_EMERGENCE_DURATION)
+	fade.tween_callback(halo.queue_free)
 	return enemy
 
 func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -> void:
-	if switching:
+	if switching or menu == Menu.RESULTS:
 		return
 	var is_boss := enemy.is_in_group("bosses")
 	var currency: int = Rules.ARENAS[arena].currency
 	kills += 1
 	_spawn_pickup("arena_xp", Rules.CAMPAIGN_XP_PER_KILL * (4 if is_boss else 1), at + Vector3.LEFT * 0.48)
-	_spawn_pickup(CRYSTAL_KINDS[currency], Rules.CAMPAIGN_BOSS_CRYSTALS if is_boss else 1, at + Vector3.RIGHT * 0.48)
 	if is_boss:
+		_spawn_pickup(Rules.CRYSTAL_KINDS[currency], Rules.CAMPAIGN_BOSS_CRYSTALS, at + Vector3.RIGHT * 0.48)
 		boss_defeated = true
-		var previous := open_arenas
-		open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
-		if open_arenas > previous:
-			_save_progress()
-			hud.flash("Arena %d opened" % open_arenas)
-		else:
-			hud.flash("%s defeated" % Rules.ARENAS[arena].boss)
+		hud.flash("%s defeated" % Rules.ARENAS[arena].boss)
+	else:
+		enemy_crystal_progress += 1
+		if enemy_crystal_progress >= Rules.CAMPAIGN_CRYSTAL_KILL_STEP:
+			enemy_crystal_progress = 0
+			_spawn_pickup(Rules.CRYSTAL_KINDS[currency], 1, at + Vector3.RIGHT * 0.48)
 
 func _spawn_pickup(kind: String, amount: int, at: Vector3) -> void:
 	var pickup := Pickup.new()
 	pickup.add_to_group("pickups")
 	pickup.position = Vector3(at.x, 0.44, at.z)
 	pickup.setup(kind, float(amount), player)
-	pickup.collection_radius = collection_radius
+	pickup.collection_radius = Rules.CAMPAIGN_PICKUP_RADIUS
+	pickup.lifetime = Rules.CAMPAIGN_XP_LIFETIME if kind == "arena_xp" else Rules.CAMPAIGN_CRYSTAL_LIFETIME
 	pickup.collected.connect(_on_pickup)
 	world.add_child(pickup)
 
 func _on_pickup(kind: String, amount: float) -> void:
-	if switching:
+	if switching or menu == Menu.RESULTS:
 		return
 	if kind == "arena_xp":
 		xp += int(amount)
-		_check_level_up()
+		_check_level_up.call_deferred()
 	else:
-		var currency := CRYSTAL_KINDS.find(kind)
+		var currency := Rules.CRYSTAL_KINDS.find(kind)
 		if currency >= 0:
-			balances[currency] += int(amount)
-			hud.set_balances(balances)
+			_award_crystals(currency, int(amount))
 			_save_progress()
 
+func _award_crystals(currency: int, amount: int) -> void:
+	balances[currency] += amount
+	run_crystals += amount
+	hud.set_balances(balances)
+
 func _on_hurt(amount: float) -> void:
+	if menu == Menu.RESULTS:
+		return
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
 		player.alive = false
-		_queue_region(ARMORY, "Back at the Armory  ·  Crystals kept")
+		_finish_run.call_deferred(false)
+
+func _finish_run(survived: bool) -> void:
+	if menu == Menu.RESULTS or switching:
+		return
+	won = survived
+	var stage: Dictionary = Rules.ARENAS[arena]
+	var detail := ""
+	if survived:
+		_award_crystals(stage.currency, Rules.CAMPAIGN_CLEAR_CRYSTALS)
+		var previous := open_arenas
+		open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
+		if open_arenas > previous:
+			detail = "\n%s is now open." % Rules.ARENAS[open_arenas - 1].name
+		_save_progress()
+	_update_arena_hud()
+	var seconds := floori(elapsed)
+	var report := "%d:%02d survived   ·   %d defeats   ·   %d %s crystals%s" % [
+		seconds / 60, seconds % 60, kills, run_crystals, Rules.CRYSTAL_NAMES[stage.currency].to_lower(), detail]
+	_open_menu(Menu.RESULTS, "Arena cleared" if survived else "You were overwhelmed", report)
+	hud.add_option("Portal Hall", "Pick another arena", HUD.PAPER, _return_to.bind(PORTAL_HALL))
+	hud.add_option("Spell Shop", "Spend the crystals you earned", HUD.GOLD, _return_to.bind(ARMORY))
 
 func _update_arena_hud() -> void:
 	var stage: Dictionary = Rules.ARENAS[arena]
+	var seconds := ceili(Rules.CAMPAIGN_DURATION - elapsed - 0.00001)
+	var goal := "Survive the arena"
 	if boss_defeated:
-		hud.objective.text = "Boss defeated  ·  Return through the south gate"
+		goal = "Guardian defeated"
 	elif boss_spawned:
-		hud.objective.text = "Defeat %s" % stage.boss
-	else:
-		hud.objective.text = "%d / %d defeats to summon %s" % [kills, stage.kills, stage.boss]
+		goal = "%s is here" % stage.boss
+	hud.objective.text = "%d:%02d  ·  %s" % [seconds / 60, seconds % 60, goal]
 	hud.set_vitals(health, level, xp, xp_goal)
 
 func _show_loadout() -> void:
-	_open_menu(Menu.LOADOUT, "Choose your weapon", "Weapons fire at nearby enemies automatically.")
+	if menu != Menu.LOADOUT:
+		_open_menu(Menu.LOADOUT, "Choose your spells", "Equip up to four. Spells cast automatically.")
+	var unlocked: Array[int] = []
 	for index in Rules.WEAPONS.size():
 		if costs_remaining[index] == 0:
-			var weapon: Dictionary = Rules.WEAPONS[index]
-			hud.add_option(weapon.name, weapon.description, weapon.color, _start_arena.bind(index))
+			unlocked.append(index)
+	hud.show_loadout(unlocked, equipped, _toggle_spell, _start_arena, _return_to.bind(PORTAL_HALL))
 
-func _start_arena(weapon_index: int) -> void:
-	if menu != Menu.LOADOUT or costs_remaining[weapon_index] != 0:
+func _toggle_spell(index: int) -> void:
+	if menu != Menu.LOADOUT or costs_remaining[index] > 0:
 		return
-	equipped = weapon_index
-	var weapon: Dictionary = Rules.WEAPONS[equipped]
-	player.set_weapon_color(weapon.color)
-	hud.set_weapon(weapon)
+	if index in equipped:
+		equipped.erase(index)
+	elif equipped.size() < Rules.MAX_WEAPONS:
+		equipped.append(index)
+	_show_loadout()
+
+func _start_arena() -> void:
+	if menu != Menu.LOADOUT or equipped.is_empty():
+		return
+	spellbook.loadout(equipped)
+	player.set_weapon_color(Rules.WEAPONS[equipped[0]].color)
+	hud.set_weapons(spellbook.spells)
 	_save_progress()
 	_close_menu()
-	_spawn_wave(Rules.ARENAS[arena].wave + 1)
-	wave_clock = Rules.ARENAS[arena].interval
 
 func _check_level_up() -> void:
-	if menu != Menu.CLOSED or xp < xp_goal or switching:
+	if menu != Menu.CLOSED or switching or not player.alive:
+		return
+	if spellbook.spells.all(func(spell: Dictionary) -> bool: return spell.level == Rules.MAX_WEAPON_LEVEL):
+		xp_goal = Rules.CAMPAIGN_MAX_RANK_XP
+		if xp >= xp_goal:
+			health = minf(Rules.PLAYER_MAX_HEALTH, health + Rules.CAMPAIGN_MAX_RANK_HEAL * (xp / xp_goal))
+			xp %= xp_goal
+		return
+	if xp < xp_goal:
+		return
+	var eligible := spellbook.available_upgrades()
+	if eligible.is_empty():
 		return
 	xp -= xp_goal
 	level += 1
 	xp_goal += Rules.CAMPAIGN_XP_LEVEL_STEP
 	_update_arena_hud()
-	_open_menu(Menu.LEVEL_UP, "Level %d" % level, "Choose an upgrade for this arena visit.")
-	hud.add_option("Power", "+%.0f%% base damage" % (Rules.CAMPAIGN_POWER_UPGRADE * 100.0), Color("ffa37e"), _apply_upgrade.bind(0))
-	hud.add_option("Haste", "+%.0f%% fire rate" % (Rules.CAMPAIGN_HASTE_UPGRADE * 100.0), HUD.GOLD, _apply_upgrade.bind(1))
-	hud.add_option("Reach", "+%.2fm pickup range" % Rules.CAMPAIGN_REACH_UPGRADE, Color("a8ecc1"), _apply_upgrade.bind(2))
+	_open_menu(Menu.LEVEL_UP, "Level %d" % level, "Choose a spell upgrade for this visit.")
+	eligible.shuffle()
+	pending_upgrades = eligible.slice(0, 3)
+	for index in pending_upgrades.size():
+		var offer := pending_upgrades[index]
+		var spell: Dictionary = offer.spell
+		var stat: String = offer.stat
+		var change := "%s  %s to %s" % [Rules.SPELL_STAT_NAMES[stat], Spellbook.stat_text(stat, spell.stats[stat]), Spellbook.stat_text(stat, offer.value)]
+		hud.add_option(spell.data.name, change, spell.data.color, _apply_upgrade.bind(index), "Lv %d to %d" % [spell.level, spell.level + 1])
+	hud.show_stats(spellbook.spells, level, health)
 
 func _apply_upgrade(choice: int) -> void:
-	match choice:
-		0: damage_multiplier += Rules.CAMPAIGN_POWER_UPGRADE
-		1: attack_speed += Rules.CAMPAIGN_HASTE_UPGRADE
-		2:
-			collection_radius += Rules.CAMPAIGN_REACH_UPGRADE
-			for pickup in get_tree().get_nodes_in_group("pickups"):
-				pickup.collection_radius = collection_radius
+	if menu != Menu.LEVEL_UP or not (choice >= 0 and choice < pending_upgrades.size()):
+		return
+	spellbook.apply_upgrade(pending_upgrades[choice])
+	pending_upgrades.clear()
 	health = minf(Rules.PLAYER_MAX_HEALTH, health + Rules.CAMPAIGN_LEVEL_HEAL)
+	hud.set_weapons(spellbook.spells)
 	_close_menu()
 	_check_level_up.call_deferred()
 
 func _show_pause() -> void:
-	_open_menu(Menu.PAUSE, "Paused", "Crystals and unlocks are saved as you play.")
+	_open_menu(Menu.PAUSE, "Paused", "Crystals and spell purchases save as you play.")
 	hud.add_option("Resume", "Continue playing", HUD.PAPER, _close_menu)
+	if arena != PORTAL_HALL:
+		hud.add_option("Portal Hall", "Leave this room" if arena < 0 else "End this arena visit", HUD.GOLD, _return_to.bind(PORTAL_HALL))
 	if arena != ARMORY:
-		hud.add_option("Return to Armory", "End this arena visit", HUD.GOLD, _leave_from_pause)
+		hud.add_option("Spell Shop", "Browse spells and spend crystals", HUD.GOLD, _return_to.bind(ARMORY))
+	if arena >= 0:
+		hud.show_stats(spellbook.spells, level, health)
 
-func _leave_from_pause() -> void:
-	_close_menu()
-	_queue_region(ARMORY, "Returned to the Armory")
+func _return_to(destination: int) -> void:
+	if equipped.is_empty():
+		equipped.append(0)
+	_close_menu(false)
+	_queue_region(destination)
 
 func _open_menu(which: Menu, title: String, description: String) -> void:
 	menu = which
@@ -439,34 +499,60 @@ func _open_menu(which: Menu, title: String, description: String) -> void:
 	get_tree().paused = true
 	hud.open_menu(title, description)
 
-func _close_menu() -> void:
+func _close_menu(capture := true) -> void:
 	menu = Menu.CLOSED
 	get_tree().paused = false
 	hud.close_menu()
-	if restore_look:
+	if restore_look and capture:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _load_progress() -> void:
 	var data := ConfigFile.new()
 	data.load(progress_path)
 	for index in balances.size():
-		balances[index] = maxi(0, int(data.get_value("crystals", CRYSTAL_KINDS[index], 0)))
+		balances[index] = maxi(0, int(data.get_value("crystals", Rules.CRYSTAL_KINDS[index], 0)))
 	open_arenas = clampi(int(data.get_value("arenas", "open", 1)), 1, Rules.ARENAS.size())
+	costs_remaining.clear()
 	for weapon in Rules.WEAPONS:
 		var cost: int = weapon.cost
-		costs_remaining.append(clampi(int(data.get_value("weapons", weapon.name, cost)), 0, cost))
-	equipped = clampi(int(data.get_value("weapons", "equipped", 0)), 0, costs_remaining.size() - 1)
-	if costs_remaining[equipped] > 0:
-		equipped = 0
+		var previous_name: String = "Frost Shard" if weapon.id == "frost_bolt" else weapon.name
+		var saved_cost := cost
+		if data.has_section_key("weapons", previous_name):
+			var old_cost := cost
+			if weapon.id == "frost_bolt":
+				old_cost = 20
+			elif weapon.id == "arcane_bolt":
+				old_cost = 24
+			var old_remaining: int = data.get_value("weapons", previous_name)
+			saved_cost = 0 if old_remaining <= 0 else cost - (old_cost - old_remaining)
+		costs_remaining.append(clampi(int(data.get_value("spells", weapon.id, saved_cost)), 0, cost))
+	var saved = data.get_value("loadout", "equipped", [])
+	var legacy := int(data.get_value("weapons", "equipped", 0))
+	if not data.has_section_key("loadout", "equipped") and legacy in range(4):
+		saved = [["zap", "fireball", "arcane_bolt", "frost_bolt"][legacy]]
+	equipped.clear()
+	if saved is Array:
+		for spell_id in saved:
+			for index in Rules.WEAPONS.size():
+				if Rules.WEAPONS[index].id == spell_id and costs_remaining[index] == 0 and index not in equipped:
+					equipped.append(index)
+					break
+			if equipped.size() >= Rules.MAX_WEAPONS:
+				break
+	if equipped.is_empty():
+		equipped.append(0)
 
 func _save_progress() -> void:
 	var data := ConfigFile.new()
 	for index in balances.size():
-		data.set_value("crystals", CRYSTAL_KINDS[index], balances[index])
+		data.set_value("crystals", Rules.CRYSTAL_KINDS[index], balances[index])
 	data.set_value("arenas", "open", open_arenas)
 	for index in costs_remaining.size():
-		data.set_value("weapons", Rules.WEAPONS[index].name, costs_remaining[index])
-	data.set_value("weapons", "equipped", equipped)
+		data.set_value("spells", Rules.WEAPONS[index].id, costs_remaining[index])
+	var spell_ids: Array[String] = []
+	for index in equipped:
+		spell_ids.append(Rules.WEAPONS[index].id)
+	data.set_value("loadout", "equipped", spell_ids)
 	var result := data.save(progress_path)
 	if result != OK:
-		push_warning("Could not save armory progress: %s" % error_string(result))
+		push_warning("Could not save spell shop progress: %s" % error_string(result))

@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const MageArt = preload("res://scripts/mage_art.gd")
+
 signal fire_requested(origin: Vector3, direction: Vector3)
 signal hop_changed(chain: int, speed_multiplier: float)
 signal hurt(amount: float)
@@ -123,34 +125,42 @@ func _build_third_person_rig() -> void:
 	robe.bottom_radius = 0.45
 	robe.height = 1.04
 	robe.radial_segments = 8
-	_avatar_mesh(robe, Vector3(0, 0.62, 0), Color("483779"))
+	_avatar_mesh(robe, Vector3(0, 0.62, 0), Color("5672be"))
+	MageArt.column(avatar, Vector3(0, 0.23, 0), 0.445, 0.426, 0.09, Color("ffd997"), 12)
+	MageArt.column(avatar, Vector3(0, 0.83, 0), 0.342, 0.326, 0.10, Color("be84c6"), 12)
 	var collar := CylinderMesh.new()
 	collar.top_radius = 0.22
 	collar.bottom_radius = 0.35
 	collar.height = 0.23
 	collar.radial_segments = 8
-	_avatar_mesh(collar, Vector3(0, 1.07, 0), Color("d4a763"))
+	_avatar_mesh(collar, Vector3(0, 1.07, 0), Color("ffe096"))
 	var face := SphereMesh.new()
 	face.radius = 0.22
 	face.height = 0.45
 	face.radial_segments = 12
 	face.rings = 6
-	_avatar_mesh(face, Vector3(0, 1.31, 0), Color("b97e5d"))
+	_avatar_mesh(face, Vector3(0, 1.31, 0), Color("f2b794"))
+	for side in [-1, 1]:
+		MageArt.ball(avatar, Vector3(0.077 * side, 1.34, -0.197), Vector3(0.052, 0.070, 0.055), Color("3d3258"))
+		MageArt.ball(avatar, Vector3(0.133 * side, 1.29, -0.169), Vector3(0.079, 0.046, 0.062), Color("e78b91"))
 	var brim := CylinderMesh.new()
 	brim.top_radius = 0.44
 	brim.bottom_radius = 0.47
 	brim.height = 0.10
 	brim.radial_segments = 10
-	_avatar_mesh(brim, Vector3(0, 1.48, 0), Color("7661a8"))
+	_avatar_mesh(brim, Vector3(0, 1.48, 0), Color("8260b3"))
 	var hat := CylinderMesh.new()
 	hat.bottom_radius = 0.28
 	hat.top_radius = 0.045
 	hat.height = 0.54
 	hat.radial_segments = 8
-	_avatar_mesh(hat, Vector3(0.055, 1.77, 0.02), Color("5d4894")).rotation.z = -0.20
+	_avatar_mesh(hat, Vector3(0.055, 1.77, 0.02), Color("7959b0")).rotation.z = -0.20
+	MageArt.column(avatar, Vector3(0.016, 1.56, 0.02), 0.284, 0.257, 0.081, Color("f4b885")).rotation.z = -0.20
+	MageArt.gem(avatar, Vector3(0.13, 1.71, 0.24), Vector3(0.085, 0.14, 0.043), Color("fff2ba"), true)
 	var cape := BoxMesh.new()
 	cape.size = Vector3(0.58, 0.85, 0.065)
-	_avatar_mesh(cape, Vector3(0, 0.65, 0.34), Color("8b70b4")).rotation.x = 0.15
+	_avatar_mesh(cape, Vector3(0, 0.65, 0.34), Color("b672ab")).rotation.x = 0.15
+	MageArt.gem(avatar, Vector3(0, 0.73, 0.393), Vector3(0.21, 0.32, 0.034), Color("ffe5a1"), true)
 	var boots := BoxMesh.new()
 	boots.size = Vector3(0.23, 0.22, 0.34)
 	for x in [-0.19, 0.19]:

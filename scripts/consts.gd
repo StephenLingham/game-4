@@ -1,30 +1,74 @@
 extends RefCounted
 
-const ARMORY_HALF := 12.0
-const ARMORY_PAD_SIZE := 3.7
+const ARMORY_HALF := 15.0
+const ARMORY_PAD_SIZE := 3.5
 const CRYSTAL_SPEND_INTERVAL := 0.16
-const CRYSTAL_COLORS := [Color("85ed8c"), Color("74cfff")]
+const CRYSTAL_NAMES := ["Green", "Blue", "Violet", "Amber"]
+const CRYSTAL_KINDS := ["crystal_green", "crystal_blue", "crystal_violet", "crystal_amber"]
+const CRYSTAL_COLORS := [Color("a7ef64"), Color("80e4ff"), Color("e1afff"), Color("ffc170")]
+const MAX_WEAPONS := 4
+const MAX_WEAPON_LEVEL := 10
+const SPELL_STAT_NAMES := {
+	"damage": "Damage", "crit": "Crit chance", "rate": "Attack speed",
+	"radius": "Blast radius", "count": "Projectiles", "slow": "Slow",
+	"spin": "Spin speed", "orbs": "Orb count", "push": "Knockback",
+	"bounces": "Bounces", "size": "Size"
+}
 const WEAPONS := [
-	{"name": "Zap", "description": "Single-target shot", "color": Color("f9de85"), "cost": 0, "currency": 0, "damage": 54.0, "interval": 0.56, "range": 23.0, "speed": 48.0, "blast": 0.0, "bounces": 0, "freeze": 0.0},
-	{"name": "Fireball", "description": "Explodes on impact", "color": Color("ff9364"), "cost": 12, "currency": 0, "damage": 56.0, "interval": 0.72, "range": 24.0, "speed": 37.0, "blast": 3.2, "bounces": 0, "freeze": 0.0},
-	{"name": "Arcane Bolt", "description": "Bounces to two more enemies", "color": Color("cfadff"), "cost": 24, "currency": 0, "damage": 62.0, "interval": 0.64, "range": 25.0, "speed": 46.0, "blast": 0.0, "bounces": 2, "freeze": 0.0},
-	{"name": "Frost Shard", "description": "Bursts and freezes nearby enemies", "color": Color("87e9ff"), "cost": 20, "currency": 1, "damage": 68.0, "interval": 0.63, "range": 26.0, "speed": 43.0, "blast": 2.6, "bounces": 0, "freeze": 1.25},
+	{"id": "zap", "name": "Zap", "description": "A quick spark at the nearest enemy", "color": Color("ffe295"), "cost": 0, "currency": 0, "range": 24.0, "speed": 66.0,
+		"stats": {"damage": [55.0, 23.0], "crit": [0.08, 0.13], "rate": [1.9, 0.50]}},
+	{"id": "fireball", "name": "Fireball", "description": "Explodes in a burst on impact", "color": Color("ffa276"), "cost": 12, "currency": 0, "range": 24.0, "speed": 40.0,
+		"stats": {"damage": [36.0, 16.0], "crit": [0.06, 0.11], "rate": [0.95, 0.25], "radius": [2.6, 0.62]}},
+	{"id": "arcane_missile", "name": "Arcane Missile", "description": "Homes in on separate targets", "color": Color("ffc0fa"), "cost": 24, "currency": 0, "range": 26.0, "speed": 36.0,
+		"stats": {"damage": [31.0, 12.0], "crit": [0.10, 0.11], "rate": [1.2, 0.29], "count": [2, 1]}},
+	{"id": "frost_bolt", "name": "Frost Bolt", "description": "Slows separate targets for 3s", "color": Color("9aeaff"), "cost": 16, "currency": 1, "range": 25.0, "speed": 48.0,
+		"stats": {"damage": [32.0, 12.0], "crit": [0.06, 0.11], "rate": [1.1, 0.27], "count": [2, 1], "slow": [0.10, 0.09]}},
+	{"id": "spinning_orbs", "name": "Spinning Orbs", "description": "Orbits you and pushes foes away", "color": Color("f7dd7d"), "cost": 34, "currency": 0, "range": 3.2,
+		"stats": {"damage": [42.0, 17.0], "crit": [0.08, 0.12], "spin": [0.54, 0.15], "orbs": [2, 1], "push": [6.0, 2.6]}},
+	{"id": "arcane_bolt", "name": "Arcane Bolt", "description": "Each bolt bounces between enemies", "color": Color("ddaaff"), "cost": 26, "currency": 2, "range": 24.0, "speed": 55.0,
+		"stats": {"damage": [37.0, 13.0], "crit": [0.08, 0.11], "rate": [0.86, 0.19], "count": [1, 1], "bounces": [2, 1]}},
+	{"id": "fire_blast", "name": "Fire Blast", "description": "A large fire sphere pierces foes", "color": Color("ffb668"), "cost": 16, "currency": 3, "range": 26.0, "speed": 24.0,
+		"stats": {"damage": [63.0, 22.0], "crit": [0.06, 0.12], "rate": [0.73, 0.18], "size": [1.25, 0.37]}},
+	{"id": "ice_shard", "name": "Ice Shard", "description": "A fan of shards aimed at one target", "color": Color("b3e1ff"), "cost": 30, "currency": 1, "range": 24.0, "speed": 57.0,
+		"stats": {"damage": [27.0, 10.0], "crit": [0.10, 0.12], "rate": [1.16, 0.27], "count": [3, 2]}},
+	{"id": "tornado", "name": "Tornado", "description": "A whirlwind sweeps foes aside", "color": Color("b7f5dc"), "cost": 30, "currency": 3, "range": 22.0, "speed": 18.0,
+		"stats": {"damage": [45.0, 16.0], "crit": [0.06, 0.13], "rate": [0.77, 0.20], "push": [12.0, 3.3]}},
+	{"id": "arcane_field", "name": "Arcane Field", "description": "A circle of repeating damage", "color": Color("eea8f9"), "cost": 16, "currency": 2,
+		"stats": {"damage": [24.0, 9.0], "crit": [0.08, 0.12], "rate": [1.6, 0.36], "size": [3.8, 0.72]}},
 ]
 const ARENAS := [
-	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "kills": 24, "health": 52.0, "boss_health": 840.0, "wave": 4, "interval": 4.0, "cap": 18, "ground": Color("425c48"), "stone": Color("788981"), "accent": Color("8de8a0")},
-	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "kills": 32, "health": 105.0, "boss_health": 1450.0, "wave": 5, "interval": 3.7, "cap": 24, "ground": Color("344f69"), "stone": Color("65889d"), "accent": Color("83d9ff")},
-	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 1, "kills": 40, "health": 155.0, "boss_health": 2180.0, "wave": 6, "interval": 3.5, "cap": 30, "ground": Color("4c425f"), "stone": Color("8e759e"), "accent": Color("d2aaff")},
-	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 1, "kills": 48, "health": 200.0, "boss_health": 3000.0, "wave": 7, "interval": 3.3, "cap": 36, "ground": Color("64494b"), "stone": Color("a88175"), "accent": Color("ffb975")},
+	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "health": 46.0, "boss_health": 1440.0, "wave_bonus": 0, "cap_bonus": 0, "speed": 4.5, "contact": 9.0, "ground": Color("8ac6a0"), "stone": Color("e0d8a9"), "accent": Color("a7ef64"), "sky": Color("71cfc5")},
+	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "health": 82.0, "boss_health": 2560.0, "wave_bonus": 1, "cap_bonus": 4, "speed": 5.0, "contact": 12.0, "ground": Color("92ccde"), "stone": Color("d7e4ed"), "accent": Color("80e4ff"), "sky": Color("73bbef")},
+	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 2, "health": 112.0, "boss_health": 3680.0, "wave_bonus": 2, "cap_bonus": 8, "speed": 5.3, "contact": 13.0, "ground": Color("bba8db"), "stone": Color("e8d7e8"), "accent": Color("e1afff"), "sky": Color("a9a4ec")},
+	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 140.0, "boss_health": 4890.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
 ]
-const CAMPAIGN_ARENA_HALF := 34.0
-const CAMPAIGN_XP_FOR_LEVEL := 36
-const CAMPAIGN_XP_LEVEL_STEP := 15
+const CAMPAIGN_ARENA_HALF := 33.0
+const CAMPAIGN_DURATION := 300.0
+const CAMPAIGN_BOSS_TIME := 225.0
+const CAMPAIGN_WAVES := [4, 5, 6, 7, 8]
+const CAMPAIGN_WAVE_INTERVALS := [4.8, 4.15, 3.6, 3.05, 2.55]
+const CAMPAIGN_WAVE_CAPS := [15, 23, 32, 42, 56]
+const CAMPAIGN_VERDANT_CAPS := [15, 23, 28, 32, 39]
+const CAMPAIGN_HEALTH_SCALE := [1.0, 1.36, 1.78, 2.35, 2.95]
+const CAMPAIGN_VERDANT_HEALTH_SCALE := [1.0, 1.26, 1.61, 1.94, 2.36]
+const CAMPAIGN_SPEED_STEP := 0.30
+const CAMPAIGN_RUNNER_CHANCE := [0.0, 0.12, 0.22, 0.30, 0.44]
+const CAMPAIGN_VERDANT_RUNNER_FACTOR := 0.60
+const CAMPAIGN_RUNNER_SPEED := 2.40
+const CAMPAIGN_REGEN := [0.85, 0.68, 0.52, 0.34, 0.20]
+const CAMPAIGN_XP_FOR_LEVEL := 42
+const CAMPAIGN_XP_LEVEL_STEP := 14
 const CAMPAIGN_XP_PER_KILL := 12
-const CAMPAIGN_BOSS_CRYSTALS := 8
-const CAMPAIGN_POWER_UPGRADE := 0.24
-const CAMPAIGN_HASTE_UPGRADE := 0.18
-const CAMPAIGN_REACH_UPGRADE := 0.75
-const CAMPAIGN_LEVEL_HEAL := 18.0
+const CAMPAIGN_CRYSTAL_KILL_STEP := 3
+const CAMPAIGN_BOSS_CRYSTALS := 12
+const CAMPAIGN_CLEAR_CRYSTALS := 10
+const CAMPAIGN_LEVEL_HEAL := 8.0
+const CAMPAIGN_MAX_RANK_XP := 84
+const CAMPAIGN_MAX_RANK_HEAL := 6.0
+const CAMPAIGN_PICKUP_RADIUS := 3.5
+const CAMPAIGN_XP_LIFETIME := 42.0
+const CAMPAIGN_CRYSTAL_LIFETIME := 65.0
+const SPELL_SLOW_DURATION := 3.0
 const ARCANE_BOUNCE_RANGE := 12.0
 
 # Game design settings. Distances in world units, times in seconds.

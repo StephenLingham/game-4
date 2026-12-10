@@ -10,6 +10,7 @@ var target: Node3D
 var collection_radius := 2.2
 var base_y := 0.0
 var age := 0.0
+var lifetime := INF
 var magnetized := false
 static var xp_glow_mesh: QuadMesh
 
@@ -25,11 +26,13 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	var collision := CollisionShape3D.new()
 	var box := BoxShape3D.new()
+	var crystal := GameConsts.CRYSTAL_KINDS.find(kind)
 	match kind:
 		"xp", "arena_xp": box.size = Vector3.ONE * 0.48
-		"crystal_green", "crystal_blue": box.size = Vector3.ONE * 0.68
 		"relic": box.size = Vector3.ONE * 0.75
 		_: box.size = Vector3.ONE * 0.95
+	if crystal >= 0:
+		box.size = Vector3.ONE * 0.68
 	if kind == "star":
 		collision.shape = box
 	else:
@@ -41,11 +44,11 @@ func _ready() -> void:
 	var color := Color("258bff")
 	match kind:
 		"arena_xp": color = Color("ffe398")
-		"crystal_green": color = GameConsts.CRYSTAL_COLORS[0]
-		"crystal_blue": color = GameConsts.CRYSTAL_COLORS[1]
 		"relic": color = Color("ffe66b")
 		"star": color = Color("fff34d")
 		"magnet": color = Color("ff3030")
+	if crystal >= 0:
+		color = GameConsts.CRYSTAL_COLORS[crystal]
 	mat.albedo_color = color
 	mat.emission_enabled = true
 	mat.emission = color
@@ -62,7 +65,7 @@ func _ready() -> void:
 		var sphere := SphereMesh.new()
 		sphere.radius = box.size.x * 0.5
 		sphere.height = box.size.x
-		if kind.begins_with("crystal_"):
+		if crystal >= 0:
 			sphere.radius *= 0.73
 			sphere.height *= 1.27
 			sphere.radial_segments = 4
@@ -196,6 +199,9 @@ func _add_powerup_light_and_label(material: StandardMaterial3D, text: String) ->
 
 func _physics_process(delta: float) -> void:
 	age += delta
+	if age >= lifetime:
+		queue_free()
+		return
 	rotate_y(delta * (2.4 if kind == "xp" else 1.2))
 	if kind != "xp" and not magnetized:
 		position.y = base_y + sin(age * 3.0) * 0.14
