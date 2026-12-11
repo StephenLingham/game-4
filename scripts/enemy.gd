@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 const EnemyConsts = preload("res://scripts/consts.gd")
 const MageArt = preload("res://scripts/mage_art.gd")
+const DAMAGE_NUMBER_OFFSETS := [0.0, -0.48, 0.48]
 
 signal died(enemy: Node, position: Vector3, attack_id: int, damage_amount: float)
 signal damage_dealt(actual_damage: float, hit_damage: float)
@@ -38,6 +39,7 @@ var vortex_spin := Vector3.ZERO
 var enemy_type := 0
 var ice_shell: MeshInstance3D
 var body_material: StandardMaterial3D
+var damage_number_index := 0
 
 func setup(player: Node3D, type_index := 0, fixed_health := 100.0, color := Color("ff2020")) -> void:
 	target = player
@@ -272,11 +274,36 @@ func take_damage(amount: float, is_crit := false, attack_id := -1) -> void:
 	damage_dealt.emit(minf(amount, maxf(0.0, health)), amount)
 	health -= amount
 	_update_health_bar()
+	if campaign_style:
+		_show_damage_number(amount, is_crit)
 	flash_timer = 0.09
 	if is_crit:
 		visual.scale = Vector3.ONE * 1.18
 	if health <= 0.0:
 		defeat(attack_id, amount)
+
+func _show_damage_number(amount: float, critical: bool) -> void:
+	var text := Label3D.new()
+	text.text = ("CRIT %d" if critical else "%d") % roundi(amount)
+	text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	text.modulate = Color("ffe398") if critical else Color("fff8ec")
+	text.outline_modulate = Color("382b4a")
+	text.font_size = 36 if critical else 30
+	text.outline_size = 7
+	text.pixel_size = 0.012
+	var camera := get_viewport().get_camera_3d()
+	var right := camera.global_basis.x if camera != null else Vector3.RIGHT
+	var offset := right * float(DAMAGE_NUMBER_OFFSETS[damage_number_index])
+	damage_number_index = (damage_number_index + 1) % DAMAGE_NUMBER_OFFSETS.size()
+	var height := 2.60 if is_in_group("bosses") else 2.04
+	text.position = position + Vector3.UP * (height * scale.y) + offset
+	# Keep the number visible after a lethal hit removes the enemy.
+	get_parent().add_child(text)
+	var rise := text.create_tween().set_parallel()
+	rise.tween_property(text, "position", text.position + Vector3.UP * 0.9 + offset * 0.5, 0.49).set_ease(Tween.EASE_OUT)
+	rise.tween_property(text, "modulate:a", 0.0, 0.27).set_delay(0.22)
+	rise.tween_property(text, "outline_modulate:a", 0.0, 0.27).set_delay(0.22)
+	rise.chain().tween_callback(text.queue_free)
 
 func defeat(attack_id := -1, damage_amount := 0.0) -> void:
 	if defeated:

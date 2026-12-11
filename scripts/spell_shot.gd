@@ -26,29 +26,11 @@ static func cast_damage(enemy: Enemy, buffs: Dictionary, origin: Vector3) -> voi
 	var critical := randf() < float(buffs.crit)
 	var amount: float = buffs.damage * (Rules.CRIT_DAMAGE_MULTIPLIER if critical else 1.0)
 	enemy.take_damage(amount, critical)
-	if critical and DisplayServer.get_name() != "headless":
-		_critical_number(enemy, amount)
 	if not enemy.defeated:
 		if buffs.has("slow"):
 			enemy.slow(buffs.slow, Rules.SPELL_SLOW_DURATION)
 		if buffs.has("push"):
 			enemy.apply_knockback(origin, float(buffs.push) * (0.35 if enemy.is_in_group("bosses") else 1.0))
-
-static func _critical_number(enemy: Enemy, amount: float) -> void:
-	var text := Label3D.new()
-	text.text = "CRIT %d" % roundi(amount)
-	text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	text.modulate = Color("ffe398")
-	text.outline_modulate = Color("50396b")
-	text.font_size = 34
-	text.outline_size = 7
-	text.pixel_size = 0.012
-	text.position = enemy.position + Vector3.UP * (1.36 * enemy.scale.y)
-	enemy.get_parent().add_child(text)
-	var rise := text.create_tween().set_parallel()
-	rise.tween_property(text, "position:y", text.position.y + 0.9, 0.48).set_ease(Tween.EASE_OUT)
-	rise.tween_property(text, "modulate:a", 0.0, 0.27).set_delay(0.22)
-	rise.chain().tween_callback(text.queue_free)
 
 func _ready() -> void:
 	add_to_group("spell_shots")

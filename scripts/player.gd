@@ -275,8 +275,6 @@ func _physics_process(delta: float) -> void:
 	var speed_multiplier := 1.0 + float(hop_chain) / 4.0
 	var star_multiplier := GameConsts.STAR_SPEED_MULTIPLIER if is_star_powered() else 1.0
 	var target_speed := WALK_SPEED * speed_multiplier * star_multiplier
-	if in_armory:
-		target_speed *= 0.65
 	var horizontal := Vector3(velocity.x, 0, velocity.z)
 	if is_dashing():
 		horizontal = dash_direction * DASH_SPEED

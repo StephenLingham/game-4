@@ -30,9 +30,12 @@ func _run() -> void:
 	_expect(game.arena == Campaign.ARMORY and world.pad_counts.size() == 10 and world.locked_gates.size() == 3, "the shop and locked arena arches share the same world")
 	_expect(game.costs_remaining.count(0) == 1 and game.costs_remaining[0] == 0 and game.equipped == [0] and game.open_arenas == 1, "a fresh save unlocks only Zap and Verdant Ruins")
 	await _snapshot("shop")
+	await _walk("move_forward", 24, func() -> bool: return false)
+	_expect(game.arena == Campaign.ARMORY and is_equal_approx(-player.velocity.z, Rules.PLAYER_WALK_SPEED), "the shop uses the full arena walking pace")
 	await _walk("move_forward", 330, func() -> bool: return game.arena == Campaign.GROUNDS)
 	_expect(game.arena == Campaign.GROUNDS and absf(player.position.z + Rules.ARMORY_HALF) < 0.3, "walking through the shop arch crosses into the grounds at the same position")
 	await _walk("move_forward", 200, func() -> bool: return player.position.z < -27.0)
+	_expect(is_equal_approx(-player.velocity.z, Rules.PLAYER_WALK_SPEED), "the grounds use the full arena walking pace")
 	await _snapshot("grounds")
 	await _walk("move_forward", 160, func() -> bool: return player.position.z < Region.ARENA_ENTRIES[0].z + 0.7)
 	await _walk("move_right", 210, func() -> bool: return game.arena >= 0)
@@ -49,6 +52,7 @@ func _run() -> void:
 	player.rotation.y = 0.0
 	await _test_progression()
 	await _test_shop()
+	await _test_damage_numbers()
 	await _test_spells()
 	await _test_timing_and_crystals()
 	await _test_save()
@@ -135,6 +139,25 @@ func _test_shop() -> void:
 	game._equip_spells()
 	await _enter_arena(0)
 	_expect(game.spellbook.spells.size() == 4 and game.spellbook.spells[0].level == 1, "a new visit starts all equipped spells at rank one")
+
+func _test_damage_numbers() -> void:
+	await _encounter(0)
+	var normal := _enemy(Vector3(-1.8, 0, -5.0))
+	var critical := _enemy(Vector3(2.0, 0, -6.5))
+	for _hit in 2:
+		Shot.cast_damage(normal, {"damage": 55.0, "crit": 0.0}, game.player.position)
+	Shot.cast_damage(critical, {"damage": 55.0, "crit": 1.0}, game.player.position)
+	var labels := game.visit.get_children().filter(func(node: Node) -> bool: return node is Label3D)
+	_expect(labels.map(func(label: Label3D) -> String: return label.text) == ["55", "55", "CRIT 110"], "each landed hit displays its damage and crits keep their own label")
+	_expect(labels.size() == 3 and labels[0].position != labels[1].position, "repeated hits on one enemy have separate positions")
+	await _frames(8)
+	await _snapshot("damage_numbers")
+	normal.take_damage(400.0)
+	var lethal := game.visit.get_child(-1) as Label3D
+	await _frames(3)
+	_expect(is_instance_valid(lethal) and lethal.text == "400" and not is_instance_valid(normal), "lethal hits leave their number visible after the enemy disappears")
+	await _frames(35)
+	_expect(not is_instance_valid(lethal), "damage numbers clean themselves up after rising and fading")
 
 func _test_spells() -> void:
 	await _encounter(1)
