@@ -156,7 +156,7 @@ func set_weapons(spells: Array[Dictionary]) -> void:
 
 func set_controls(in_arena: bool) -> void:
 	var look := "Mouse / Left and Right to look" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to look / Left and Right to turn"
-	var hint := "WASD Move   ·   %s   ·   P Pause" % look
+	var hint := "WASD Move   ·   %s   ·   L Spells   ·   P Pause" % look
 	if in_arena:
 		hint = "WASD Move   ·   %s   ·   Space Jump   ·   E Dash   ·   P Pause" % look
 	if controls.text != hint:
@@ -195,7 +195,7 @@ func open_menu(title: String, description: String) -> void:
 	overlay.show()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-func show_loadout(unlocked: Array[int], equipped: Array[int], toggle: Callable, start: Callable, back: Callable) -> void:
+func show_loadout(unlocked: Array[int], equipped: Array[int], toggle: Callable, apply: Callable, cancel: Callable) -> void:
 	var focused_index := actions.find(get_viewport().gui_get_focus_owner())
 	_clear_children(menu_options)
 	actions.clear()
@@ -214,14 +214,14 @@ func show_loadout(unlocked: Array[int], equipped: Array[int], toggle: Callable, 
 	_label(menu_options, "%d / %d equipped" % [equipped.size(), Rules.MAX_WEAPONS], 15, GOLD)
 	var footer := HBoxContainer.new()
 	menu_options.add_child(footer)
-	var begin := _option(footer, "Enter arena", "", GOLD, start)
-	begin.disabled = equipped.is_empty()
-	_option(footer, "Back to Portal Hall", "", SECONDARY, back)
+	var done := _option(footer, "Equip spells", "", GOLD, apply)
+	done.disabled = equipped.is_empty()
+	_option(footer, "Cancel", "", SECONDARY, cancel)
 	_fit_menu()
 	if focused_index >= 0 and focused_index < actions.size() and not actions[focused_index].disabled:
 		actions[focused_index].grab_focus()
-	elif not begin.disabled:
-		begin.grab_focus.call_deferred()
+	elif not done.disabled:
+		done.grab_focus()
 
 func show_stats(spells: Array[Dictionary], player_level: int, hp: float) -> void:
 	stats_panel = PanelContainer.new()

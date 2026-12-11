@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Campaign = preload("res://scripts/campaign.gd")
+const Region = preload("res://scripts/armory_world.gd")
 const Rules = preload("res://scripts/consts.gd")
 const Spellbook = preload("res://scripts/spellbook.gd")
 const Shot = preload("res://scripts/spell_shot.gd")
@@ -22,18 +23,29 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene = game
 	await _frames(8)
-	_expect(game.arena == Campaign.ARMORY and game.world.gates.size() == 1 and game.world.pad_counts.size() == 10, "the Spell Shop has ten tiles and a Portal Hall exit")
-	_expect(game.equipped == [0] and game.open_arenas == 1, "new games start with Zap and one arena")
+	var player := game.player
+	var camera := player.camera
+	var world := game.world
+	_expect(game.arena == Campaign.ARMORY and world.pad_counts.size() == 10 and world.locked_gates.size() == 3, "the shop and locked arena arches share the same world")
+	_expect(game.costs_remaining.count(0) == 1 and game.costs_remaining[0] == 0 and game.equipped == [0] and game.open_arenas == 1, "a fresh save unlocks only Zap and Verdant Ruins")
 	await _snapshot("shop")
-	await _walk("move_forward", 330, func() -> bool: return game.arena == Campaign.PORTAL_HALL)
-	_expect(game.arena == Campaign.PORTAL_HALL and game.world.gates.size() == 4 and game.world.pad_counts.is_empty(), "the Portal Hall is a separate room with four arena portals")
-	await _snapshot("portals")
-	await _walk("move_forward", 260, func() -> bool: return game.menu == Campaign.Menu.LOADOUT)
-	_expect(game.arena == 0 and game.hud.actions.size() == 3, "the north portal opens the starter loadout")
-	game._start_arena()
+	await _walk("move_forward", 330, func() -> bool: return game.arena == Campaign.GROUNDS)
+	_expect(game.arena == Campaign.GROUNDS and absf(player.position.z + Rules.ARMORY_HALF) < 0.3, "walking through the shop arch crosses into the grounds at the same position")
+	await _walk("move_forward", 200, func() -> bool: return player.position.z < -27.0)
+	await _snapshot("grounds")
+	await _walk("move_forward", 160, func() -> bool: return player.position.z < Region.ARENA_ENTRIES[0].z + 0.7)
+	await _walk("move_right", 210, func() -> bool: return game.arena >= 0)
+	_expect(game.arena == Campaign.GROUNDS and player.position.x < Region.AVENUE_HALF and player.position.x > 15.0, "the closed Azure gate blocks movement")
+	await _walk("move_left", 380, func() -> bool: return game.arena == 0)
+	_expect(game.arena == 0 and game.menu == Campaign.Menu.CLOSED and not paused, "walking through the open Verdant arch starts combat immediately")
+	_expect(game.player == player and player.camera == camera and game.world == world and absf(player.position.x + Region.AVENUE_HALF) < 0.4, "entering the arena keeps the player, camera, and world at the doorway")
 	await _frames(195)
 	_expect(game.elapsed > 3.0 and game.kills > 0, "Zap fires automatically in the first arena")
+	if capture:
+		player.rotation.y = PI * 0.5
+		await _frames(4)
 	await _snapshot("verdant")
+	player.rotation.y = 0.0
 	await _test_progression()
 	await _test_shop()
 	await _test_spells()
@@ -77,9 +89,19 @@ func _test_progression() -> void:
 	game._on_pickup("arena_xp", game.xp_goal)
 	await _frames(3)
 	_expect(game.spellbook.spells[0].level == 10 and game.menu == Campaign.Menu.CLOSED, "spell ranks stop at ten")
-	game._show_pause()
-	game._return_to(Campaign.ARMORY)
-	await _frames(5)
+	var previous_balance := game.balances[0]
+	game._spawn_pickup(Rules.CRYSTAL_KINDS[0], 1, game.player.position)
+	await _frames(8)
+	var balance := game.balances[0]
+	_expect(balance == previous_balance + 1, "the player can collect green crystals in Verdant")
+	game._spawn_enemy(game.player.position + Vector3.LEFT * 8.0, 0.0)
+	await _walk("move_right", 60, func() -> bool: return game.arena == Campaign.GROUNDS)
+	await _frames(4)
+	_expect(game.arena == Campaign.GROUNDS and game.visit == null and get_node_count_in_group("enemies") == 0 and get_node_count_in_group("pickups") == 0, "walking out ends the visit and removes its combat objects")
+	_expect(game.balances[0] == balance and not game.won and game.open_arenas == 1, "leaving early keeps collected crystals and does not clear the arena")
+	await _walk("move_right", 190, func() -> bool: return game.player.position.x >= 0.0)
+	await _walk("move_back", 290, func() -> bool: return game.arena == Campaign.ARMORY)
+	_expect(game.arena == Campaign.ARMORY and absf(game.player.position.z + Rules.ARMORY_HALF) < 0.3, "the shop can be reached on foot through the same arch")
 
 func _test_shop() -> void:
 	game.balances = [34, 16, 26, 30]
@@ -100,14 +122,13 @@ func _test_shop() -> void:
 	_expect(game.costs_remaining[bolt] == 0 and game.balances == [22, 16, 0, 30], "Arcane Bolt can be purchased independently with violet crystals")
 	for index in Rules.WEAPONS.size():
 		game.costs_remaining[index] = 0
-	game._queue_region(0)
-	await _frames(5)
+	game._show_loadout()
 	for index in range(1, 5):
 		game._toggle_spell(index)
-	_expect(game.equipped == [0, 1, 2, 3] and game.hud.actions[4].disabled, "the loadout rejects a fifth spell")
+	_expect(game.selected_spells == [0, 1, 2, 3] and game.hud.actions[4].disabled, "the loadout rejects a fifth spell")
 	await _snapshot("loadout")
-	game._start_arena()
-	await _frames(4)
+	game._equip_spells()
+	await _enter_arena(0)
 	_expect(game.spellbook.spells.size() == 4 and game.spellbook.spells[0].level == 1, "a new visit starts all equipped spells at rank one")
 
 func _test_spells() -> void:
@@ -188,7 +209,7 @@ func _encounter(index: int) -> void:
 	for group in ["enemies", "spell_shots", "pickups"]:
 		for node in get_nodes_in_group(group):
 			node.queue_free()
-	game.player.position = Vector3(0, 0.04, 10)
+	game.player.position = Region.arena_center(game.arena) + Vector3(0, 0.04, 10)
 	game.player.velocity = Vector3.ZERO
 	game.spellbook.loadout([index])
 	game.spellbook.spells[0].stats.crit = 0.0
@@ -200,7 +221,7 @@ func _enemy(offset: Vector3) -> Enemy:
 	enemy.position = game.player.position + offset
 	enemy.campaign_style = true
 	enemy.add_to_group("enemies")
-	game.world.add_child(enemy)
+	game.visit.add_child(enemy)
 	enemy.setup(game.player, 0, 500.0, Color.PINK)
 	enemy.move_speed = 0.0
 	enemy.contact_damage = 0.0
@@ -224,32 +245,69 @@ func _upgrade_stat(stat: String) -> void:
 
 func _test_timing_and_crystals() -> void:
 	await _encounter(0)
-	game.elapsed = Rules.CAMPAIGN_BOSS_TIME - 0.03
+	game.elapsed = Rules.CAMPAIGN_FINALE_TIME - 0.03
 	await _frames(5)
-	_expect(game.boss_spawned and game.open_arenas == 1, "guardian enters at 3:45 without opening the next arena")
+	var runners := 0
+	for enemy in get_nodes_in_group("enemies"):
+		if enemy.campaign_runner:
+			runners += 1
+	_expect(game.boss_spawned and game.open_arenas == 1 and runners >= Rules.CAMPAIGN_FINALE_RUNNERS, "the final 30 seconds start with the guardian and a rush of runners")
+	game.slam_clock = 0.0
+	await _frames(3)
+	_expect(game.slam_warning != null and game.health == Rules.PLAYER_MAX_HEALTH, "the guardian marks the ground before dealing damage")
+	await _snapshot("finale")
+	game.slam_clock = 0.0
+	await _frames(3)
+	_expect(game.slam_warning == null and game.health < Rules.PLAYER_MAX_HEALTH, "the slam damages a player still inside the marked area")
+	game.slam_clock = 0.0
+	await _frames(3)
+	game.player.position.x += Rules.CAMPAIGN_GUARDIAN_SLAM_RADIUS + 1.0
+	var health := game.health
+	game.slam_clock = 0.0
+	await _frames(3)
+	_expect(game.slam_warning == null and game.health >= health, "stepping out of the warning avoids the slam")
 	var boss: Enemy = get_first_node_in_group("bosses")
 	boss.take_damage(boss.health)
 	_expect(game.boss_defeated and game.menu == Campaign.Menu.CLOSED and game.open_arenas == 1, "defeating the guardian keeps the visit running")
 	game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
 	await _frames(5)
-	_expect(game.won and game.elapsed == 300.0 and game.open_arenas == 2 and paused, "surviving 5:00 ends the arena and opens its successor")
-	game._return_to(Campaign.PORTAL_HALL)
+	_expect(game.won and game.elapsed == 120.0 and game.open_arenas == 2 and paused and not game.world.locked_gates.has(1), "surviving 2:00 opens the next physical gate")
+	var position := game.player.position
+	game._continue_after_results()
 	await _frames(4)
-	_expect(game.arena == Campaign.PORTAL_HALL, "the result screen can return directly to the Portal Hall")
+	_expect(game.arena == 0 and game.visit == null and game.player.position.distance_to(position) < 0.1, "continuing from results keeps the player in the arena without restarting combat")
 	for stage in Rules.ARENAS.size():
-		_expect(Rules.ARENAS[stage].currency == stage, "each arena has its own currency")
-		game._queue_region(stage)
-		await _frames(4)
-		game._start_arena()
+		await _enter_arena(stage)
+		if game.visit == null:
+			return
 		game.wave_clock = 1000.0
+		game.xp_goal = 1000
 		var balance := game.balances.duplicate()
 		var old_boss := game._spawn_enemy(game.player.position + Vector3.FORWARD * 2.0, 0.0, true)
 		old_boss.take_damage(old_boss.health)
 		await _frames(34)
 		balance[stage] += Rules.CAMPAIGN_BOSS_CRYSTALS
 		_expect(game.balances == balance, "arena %d's real pickup only awards its own color" % stage)
-		game._return_to(Campaign.PORTAL_HALL)
+		game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
 		await _frames(4)
+		game._continue_after_results()
+		await _frames(4)
+	await _enter_arena(3)
+	position = game.player.position
+	game._on_hurt(game.health)
+	await _frames(4)
+	_expect(game.menu == Campaign.Menu.RESULTS and not game.won and not game.player.alive, "defeat ends combat and shows the result")
+	game._continue_after_results()
+	_expect(game.player.alive and game.visit == null and game.player.position == position, "after defeat the player can walk out from where they fell")
+
+func _enter_arena(index: int) -> void:
+	var entry: Vector3 = Region.ARENA_ENTRIES[index]
+	game.player.position = entry + Vector3(-signf(entry.x) * 2.0, 0.04, 0.0)
+	game.player.velocity = Vector3.ZERO
+	await _frames(3)
+	await _walk("move_left" if entry.x < 0.0 else "move_right", 50, func() -> bool: return game.arena == index)
+	_expect(game.arena == index and game.visit != null, "arena %d can be entered by walking through its arch" % index)
+	await _frames(4)
 
 func _test_save() -> void:
 	var reloaded := Campaign.new()

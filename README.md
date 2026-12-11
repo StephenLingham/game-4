@@ -2,11 +2,11 @@
 
 Spellgarden is a third-person arena game where a wizard casts automatically while you move, dodge, and collect crystals.
 
-Use **WASD** to move. Click to look around with the mouse, or turn with the left and right arrow keys. **Space** jumps, **E** dashes, and **P** pauses.
+Use **WASD** to move. Click to look around with the mouse, or turn with the left and right arrow keys. **Space** jumps, **E** dashes, and **P** pauses. Press **L** in the shop or grounds to equip up to four unlocked spells.
 
-Take the north door from the **Spell Shop** into the **Portal Hall**. Choose a portal and equip up to four unlocked spells. Survive **5:00** to open the next arena. Defeat the guardian that arrives at **3:45** for extra crystals. Gold XP orbs let you upgrade one spell stat at a time, up to level 10 per spell for that visit.
+Follow the aisle from the **Spell Shop** into the **Arena Grounds**, with two arenas on each side of the avenue. Walk through an open arch to start a visit. You can leave through the same arch at any time and keep the crystals you've collected. Survive **2:00** to open the next arena. The final wave begins at **1:30** with more enemies, fast runners and a guardian that marks the ground before each slam. Defeat the guardian for extra crystals. Gold XP orbs let you upgrade one spell stat at a time, up to level 10 per spell for that visit.
 
-Zap is free. Stand on a spell tile in the **Spell Shop** to spend the matching crystals. Crystal balances, partial payments, unlocks, and your last loadout save automatically.
+Zap is the only spell unlocked on a fresh save. Stand on a spell tile in the **Spell Shop** to spend the matching crystals. Crystal balances, partial payments, unlocks, and your last loadout save automatically.
 
 | Arena | Crystals | Spell prices |
 | --- | --- | --- |

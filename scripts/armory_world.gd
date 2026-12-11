@@ -2,32 +2,54 @@ extends Node3D
 
 const Rules = preload("res://scripts/consts.gd")
 const Art = preload("res://scripts/mage_art.gd")
-const GATE_HALF_WIDTH := 2.25
+const GATE_HALF_WIDTH := 3.1
 const GATE_HEIGHT := 4.3
 const GATE_DIRECTIONS := [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]
-const PAD_POSITIONS := [
-	Vector3(-10.8, 0, 3.6), Vector3(-5.4, 0, 3.6), Vector3(0, 0, 3.6), Vector3(5.4, 0, 3.6), Vector3(10.8, 0, 3.6),
-	Vector3(-10.8, 0, -4.8), Vector3(-5.4, 0, -4.8), Vector3(0, 0, -4.8), Vector3(5.4, 0, -4.8), Vector3(10.8, 0, -4.8),
+const AVENUE_HALF := 17.0
+const AVENUE_END := -85.0
+const ARENA_ENTRIES := [
+	Vector3(-AVENUE_HALF, 0, -40), Vector3(AVENUE_HALF, 0, -40),
+	Vector3(-AVENUE_HALF, 0, -70), Vector3(AVENUE_HALF, 0, -70),
 ]
-const SHOP_PORTAL := Vector3(-8.4, 0, 8.4)
+const PAD_POSITIONS := [
+	Vector3(-5.4, 0, 5.2), Vector3(5.4, 0, 5.2), Vector3(10.8, 0, 5.2), Vector3(-5.4, 0, 0), Vector3(10.8, 0, 0),
+	Vector3(-10.8, 0, -5.2), Vector3(10.8, 0, -5.2), Vector3(-10.8, 0, 0), Vector3(-5.4, 0, -5.2), Vector3(5.4, 0, -5.2),
+]
 const PAD_STONE := Color("5e4d89")
 
-var gates: Array[Node3D] = []
+var locked_gates: Dictionary = {}
 var pad_counts: Array[Label3D] = []
 var pad_states: Array[Label3D] = []
 var pad_rims: Array[MeshInstance3D] = []
 var pad_gems: Array[MeshInstance3D] = []
 var material_cache: Dictionary = {}
 
-func build_armory() -> void:
+func build_grounds(open_arenas: int) -> void:
 	_light_scene(Color("aaa4ee"), Color("ffe8cf"))
+	_build_armory()
+	_build_avenue()
+	for index in Rules.ARENAS.size():
+		_build_arena(index, index >= open_arenas)
+
+static func arena_center(index: int) -> Vector3:
+	var entry: Vector3 = ARENA_ENTRIES[index]
+	return entry + Vector3(signf(entry.x) * Rules.CAMPAIGN_ARENA_HALF, 0, 20.0 if index < 2 else -20.0)
+
+func arena_at(at: Vector3) -> int:
+	for index in ARENA_ENTRIES.size():
+		var offset := at - arena_center(index)
+		if maxf(absf(offset.x), absf(offset.z)) < Rules.CAMPAIGN_ARENA_HALF:
+			return index
+	return -1
+
+func _build_armory() -> void:
 	var half := Rules.ARMORY_HALF
-	_build_room(half, Color("d8cde4"), Color("f4dabc"), [true, false, false, false])
-	_add_gate(0, half, "PORTAL HALL", "Choose an arena", Color("ffe093"), false)
+	_build_room(self, half, Color("d8cde4"), Color("f4dabc"), 0)
+	_add_arch(Vector3.FORWARD * half, 0, "ARENA GROUNDS", "SPELL SHOP", Color("ffe093"))
 	_tiled_floor(half, 4.8, Color("bfa5cf"), Color("a68db7"))
-	_box(Vector3(23.0, 0.018, 2.12), Vector3(0, 0.036, -0.60), Color("8c67ad"))
-	for edge in [-1.62, 0.42]:
-		_live_box(Vector3(23.0, 0.019, 0.032), Vector3(0, 0.047, edge), Color("f5cf9d"))
+	_box(Vector3(4.5, 0.018, 28.0), Vector3(0, 0.036, -1.0), Color("8c67ad"))
+	for edge in [-2.21, 2.21]:
+		_live_box(Vector3(0.04, 0.019, 27.9), Vector3(edge, 0.047, -1.0), Color("f5cf9d"))
 	Art.sigil(self, Vector3(0, 0.056, 8.15), 2.45, Color("ffe6b8"))
 	for x in [-12.0, 12.0]:
 		for z in [-12.0, 11.0]:
@@ -40,53 +62,82 @@ func build_armory() -> void:
 	for index in Rules.WEAPONS.size():
 		_build_pad(index)
 
-func build_portal_hall(open_arenas: int) -> void:
-	_light_scene(Color("78cddc"), Color("fbebd9"))
-	var half := Rules.ARMORY_HALF
-	_build_room(half, Color("bed9db"), Color("f3dfb8"))
-	_tiled_floor(half, 4.8, Color("accecc"), Color("8cbbbe"))
-	Art.sigil(self, Vector3.UP * 0.055, 4.1, Color("fff0be"))
-	for direction in GATE_DIRECTIONS:
-		var runner := _box(Vector3(2.13, 0.022, 9.2), direction * 9.0 + Vector3.UP * 0.039, Color("6384aa"))
-		runner.rotation.y = atan2(direction.x, direction.z)
-	for index in Rules.ARENAS.size():
-		var stage: Dictionary = Rules.ARENAS[index]
-		var locked := index >= open_arenas
-		var subtitle := "Survive 5:00 in Arena %d" % index if locked else "%s crystal drops" % Rules.CRYSTAL_NAMES[stage.currency]
-		_add_gate(index, half, stage.name.to_upper(), subtitle, stage.accent, locked)
-	Art.sigil(self, SHOP_PORTAL + Vector3.UP * 0.055, 1.75, Color("b779dd"))
-	Art.gem(self, SHOP_PORTAL + Vector3.UP * 1.17, Vector3(0.58, 0.86, 0.58), Color("ac73d6"), true)
-	var shop_sign := _word(self, "SPELL SHOP", SHOP_PORTAL + Vector3.UP * 2.1, Color("fff3cf"), 0.011)
-	shop_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	for x in [-12.2, 12.2]:
-		for z in [-12.2, 12.2]:
-			_lantern(Vector3(x, 0, z), Color("6384aa"), Color("c7fafa"))
-			_cloud(Vector3(x * 1.85, 4.6, z * 2.75), 1.0)
+func _build_avenue() -> void:
+	var start := -Rules.ARMORY_HALF
+	var middle := (AVENUE_END + start) * 0.5
+	var depth := start - AVENUE_END
+	_box(Vector3(AVENUE_HALF * 2.0, 0.8, depth), Vector3(0, -0.4, middle), Color("779786"), self, true)
+	_box(Vector3(6.0, 0.024, depth), Vector3(0, 0.014, middle), Color("c8ab86"))
+	for z in range(-17, int(AVENUE_END), -4):
+		_box(Vector3(5.76, 0.020, 3.86), Vector3(0, 0.029, z), Color("e6d9be") if z % 8 == -1 else Color("d9c7a8"))
+	for x in [-2.95, 2.95]:
+		_box(Vector3(0.16, 0.026, depth), Vector3(x, 0.023, middle), Color("f4dfab"))
+	for z in [-40.0, -70.0]:
+		_box(Vector3(AVENUE_HALF * 2.0, 0.024, 4.75), Vector3(0, 0.039, z), Color("d4c2a4"))
+		Art.sigil(self, Vector3(0, 0.061, z), 2.25, Color("fff1bf"))
+		for side in [-1.0, 1.0]:
+			_lantern(Vector3(side * 5.8, 0, z + 3.9), Color("63848a"), Color("c7fafa"))
+			var index := (0 if z == -40.0 else 2) + (0 if side < 0.0 else 1)
+			var stage: Dictionary = Rules.ARENAS[index]
+			var title: String = "←  " + stage.name if side < 0.0 else stage.name + "  →"
+			var sign := Vector3(side * 5.8, 2.35, z + 4.44)
+			_box(Vector3(4.8, 0.62, 0.16), sign, Color("4d4a68"))
+			_word(self, title, sign + Vector3.BACK * 0.09, stage.accent, 0.0068)
+			var branch := Vector3(side * (AVENUE_HALF + 3.3) * 0.5, 0.054, z)
+			for trim in [-2.23, 2.23]:
+				_box(Vector3(AVENUE_HALF - 3.3, 0.018, 0.12), branch + Vector3.BACK * trim, stage.sky.darkened(0.35))
+	_build_wall_section(self, 0, AVENUE_HALF * 2.0, Color("f3dfb8"), Vector3(0, 0, AVENUE_END))
+	for side in [-1.0, 1.0]:
+		for z in [-28.0, -55.0, -80.0]:
+			_avenue_planter(Vector3(side * 11.6, 0.0, z))
+		_build_wall_section(self, side * 16.0, 2.0, Color("f4dabc"), Vector3(0, 0, start))
+		var divider := Node3D.new()
+		divider.position = Vector3(side * AVENUE_HALF, 0, -55.0)
+		divider.rotation.y = PI * 0.5
+		add_child(divider)
+		_build_wall_section(divider, 0.0, 4.0, Color("f3dfb8"))
 
-func build_arena(index: int) -> void:
+func _avenue_planter(at: Vector3) -> void:
+	_box(Vector3(2.65, 0.56, 2.65), at + Vector3.UP * 0.28, Color("998288"), self, true)
+	_box(Vector3(2.32, 0.06, 2.32), at + Vector3.UP * 0.55, Color("6b594e"))
+	Art.column(self, at + Vector3.UP * 1.35, 0.23, 0.15, 1.80, Color("866555"), 8)
+	Art.ball(self, at + Vector3.UP * 2.25, Vector3(2.8, 2.35, 2.55), Color("608f73"))
+	Art.ball(self, at + Vector3(0.38, 3.10, -0.22), Vector3(1.68, 1.55, 1.57), Color("81ab72"))
+
+func _build_arena(index: int, locked: bool) -> void:
 	var stage: Dictionary = Rules.ARENAS[index]
 	var half := Rules.CAMPAIGN_ARENA_HALF
-	_light_scene(stage.sky, stage.stone.lightened(0.48))
-	_build_room(half, stage.ground, stage.stone, [false, false, false, false])
-	_tiled_floor(half, 7.15, stage.ground.darkened(0.05), stage.ground.darkened(0.17))
-	Art.sigil(self, Vector3.UP * 0.055, 7.1, Color(stage.stone.lightened(0.45), 0.75))
-	Art.sigil(self, Vector3.UP * 0.057, 2.45, Color(stage.stone.lightened(0.45), 0.75))
+	var room := Node3D.new()
+	room.position = arena_center(index)
+	add_child(room)
+	var entry: Vector3 = ARENA_ENTRIES[index]
+	var facing := -signf(entry.x)
+	var wall_offset := (entry.z - room.position.z) * facing
+	_build_room(room, half, stage.ground, stage.stone, 1 if facing > 0.0 else 3, wall_offset)
+	_tiled_floor(half, 7.15, stage.ground.darkened(0.05), stage.ground.darkened(0.17), room)
+	Art.sigil(room, Vector3.UP * 0.055, 7.1, Color(stage.stone.lightened(0.45), 0.75))
+	Art.sigil(room, Vector3.UP * 0.057, 2.45, Color(stage.stone.lightened(0.45), 0.75))
 	for direction in GATE_DIRECTIONS:
 		var across: Vector3 = direction.cross(Vector3.UP)
-		for offset in [-25.0, -14.0, 0.0, 14.0, 25.0]:
+		for offset in [-26.0, 0.0, 26.0]:
 			var at: Vector3 = direction * (half - 1.2) + across * offset
-			_lantern(at, stage.stone, stage.accent, 1.52)
-			_arena_landmark(index, at + direction * 3.4 + across * 4.5, stage)
-		_cloud(direction * 60.0 + across * 20.0 + Vector3.UP * 8.0, 2.4)
-		_cloud(direction * 66.0 - across * 13.0 + Vector3.UP * 13.5, 1.8)
-	_word(self, stage.name.to_upper(), Vector3(0, 4.3, -half + 0.18), Color("fff6de"), 0.019)
+			_lantern(room.position + at, stage.stone, stage.accent, 1.34)
+			if absf(direction.z) > 0.0:
+				_arena_landmark(index, room.position + at + direction * 2.75, stage)
+		if absf(direction.z) > 0.0:
+			_cloud(room.position + direction * 45.0 + across * 14.0 + Vector3.UP * 11.0, 2.1)
+	var gate := _add_arch(entry, facing * PI * 0.5, stage.name.to_upper(), "ARENA GROUNDS", stage.accent)
+	var reward := "%s crystal drops" % Rules.CRYSTAL_NAMES[stage.currency]
+	_word(gate, reward, Vector3(0, 3.20, 0.56), stage.accent, 0.0077)
+	if locked:
+		_lock_gate(index, gate)
 
-func _tiled_floor(half: float, step: float, first: Color, second: Color) -> void:
-	var count := floori(half / step)
+func _tiled_floor(half: float, step: float, first: Color, second: Color, parent: Node3D = self) -> void:
+	var count := floori((half - step * 0.5) / step)
 	for x in range(-count, count + 1):
 		for z in range(-count, count + 1):
 			var at := Vector3(x * step, 0.009, z * step)
-			_box(Vector3(step - 0.08, 0.018, step - 0.08), at, first if (x + z) % 2 == 0 else second)
+			_box(Vector3(step - 0.08, 0.018, step - 0.08), at, first if (x + z) % 2 == 0 else second, parent)
 
 func _lantern(at: Vector3, stone: Color, glow: Color, height_scale := 1.0) -> void:
 	Art.column(self, at + Vector3.UP * 0.22, 0.86, 0.68, 0.44, stone.lightened(0.14), 8)
@@ -169,84 +220,67 @@ func _light_scene(dark: Color, horizon: Color) -> void:
 	key.directional_shadow_max_distance = 55.0
 	add_child(key)
 
-func _build_room(half: float, ground: Color, stone: Color, openings: Array = [true, true, true, true]) -> void:
+func _build_room(parent: Node3D, half: float, ground: Color, stone: Color, opening: int, offset := 0.0) -> void:
 	var full := half * 2.0
-	_box(Vector3(full + 5.0, 0.8, full + 5.0), Vector3(0, -0.4, 0), ground, self, true)
+	_box(Vector3(full, 0.8, full), Vector3(0, -0.4, 0), ground, parent, true)
 	for index in GATE_DIRECTIONS.size():
 		var wall := Node3D.new()
 		wall.position = GATE_DIRECTIONS[index] * half
 		wall.rotation.y = -float(index) * PI * 0.5
-		add_child(wall)
-		if openings[index]:
-			var length := half - GATE_HALF_WIDTH + 0.45
-			var middle := GATE_HALF_WIDTH + length * 0.5
-			for side in [-1.0, 1.0]:
-				_build_wall_section(wall, side * middle, length, stone)
+		parent.add_child(wall)
+		if index == opening:
+			var left := -half - 0.45
+			var right := half + 0.45
+			var gap_left := offset - GATE_HALF_WIDTH
+			var gap_right := offset + GATE_HALF_WIDTH
+			_build_wall_section(wall, (left + gap_left) * 0.5, gap_left - left, stone)
+			_build_wall_section(wall, (gap_right + right) * 0.5, right - gap_right, stone)
 		else:
 			_build_wall_section(wall, 0.0, full + 0.9, stone)
 
-func _build_wall_section(wall: Node3D, center: float, width: float, stone: Color) -> void:
-	_box(Vector3(width, 2.8, 0.7), Vector3(center, 1.4, 0), stone, wall, true)
-	_box(Vector3(width, 0.20, 0.86), Vector3(center, 2.75, 0), stone.lightened(0.24), wall)
-	_box(Vector3(width, 0.34, 0.80), Vector3(center, 0.18, 0), stone.darkened(0.23), wall)
-	_box(Vector3(width, 0.045, 0.73), Vector3(center, 0.94, 0), stone.lightened(0.16), wall)
+func _build_wall_section(wall: Node3D, center: float, width: float, stone: Color, offset := Vector3.ZERO) -> void:
+	_box(Vector3(width, 2.8, 0.7), offset + Vector3(center, 1.4, 0), stone, wall, true)
+	_box(Vector3(width, 0.20, 0.86), offset + Vector3(center, 2.75, 0), stone.lightened(0.24), wall)
+	_box(Vector3(width, 0.34, 0.80), offset + Vector3(center, 0.18, 0), stone.darkened(0.23), wall)
+	_box(Vector3(width, 0.045, 0.73), offset + Vector3(center, 0.94, 0), stone.lightened(0.16), wall)
 
-func _add_gate(index: int, half: float, title: String, subtitle: String, accent: Color, locked: bool) -> void:
+func _add_arch(at: Vector3, angle: float, title: String, reverse_title: String, accent: Color) -> Node3D:
 	var gate := Node3D.new()
-	gate.position = GATE_DIRECTIONS[index] * half
-	gate.rotation.y = -float(index) * PI * 0.5
+	gate.position = at
+	gate.rotation.y = angle
 	add_child(gate)
-	gates.append(gate)
 	var frame := Color("685285")
-	var light := accent if not locked else Color("d1bad7")
+	var width := GATE_HALF_WIDTH * 2.0
 	for side in [-1.0, 1.0]:
-		_box(Vector3(0.58, GATE_HEIGHT, 1.0), Vector3(side * GATE_HALF_WIDTH, GATE_HEIGHT / 2, 0.03), frame, gate, true)
-		_live_box(Vector3(0.09, 3.45, 0.04), Vector3(side * GATE_HALF_WIDTH, 2.02, 0.55), light, gate)
-		Art.column(gate, Vector3(side * (GATE_HALF_WIDTH + 0.22), 0.37, 0.05), 0.56, 0.47, 0.74, Color("d7a679"), 8)
-		Art.gem(gate, Vector3(side * 2.2, 4.60, 0), Vector3(0.65, 0.76, 0.50), light, true)
-	_box(Vector3(5.25, 0.84, 1.0), Vector3(0, 4.02, 0.03), frame, gate, true)
-	Art.gem(gate, Vector3(0, 4.55, 0.06), Vector3(0.70, 0.73, 0.59), Color("ffe8a9"), true)
-	_live_box(Vector3(4.9, 0.045, 0.07), Vector3(0, 3.60, 0.55), light, gate)
-	_box(Vector3(4.1, 0.045, 2.75), Vector3(0, 0.02, 0.5), frame, gate)
-	_live_box(Vector3(3.65, 0.018, 0.13), Vector3(0, 0.05, 1.65), light, gate)
-	_word(gate, title, Vector3(0, 4.05, 0.56), Color("fff0df"), 0.0084)
-	if locked:
-		_box(Vector3(4.15, 3.6, 0.34), Vector3(0, 1.8, 0.03), Color("383348"), gate, true)
-		for x in [-1.55, -0.78, 0.0, 0.78, 1.55]:
-			_box(Vector3(0.055, 3.25, 0.055), Vector3(x, 1.78, 0.23), Color("594b65"), gate)
-		_word(gate, "LOCKED", Vector3(0, 2.35, 0.28), light, 0.0095)
-		_word(gate, subtitle, Vector3(0, 1.80, 0.28), Color("e2d8e6"), 0.008)
-	else:
-		_portal_surface(gate, light)
-		_word(gate, subtitle, Vector3(0, 3.26, 0.49), light, 0.008)
+		var x: float = side * GATE_HALF_WIDTH
+		_box(Vector3(0.58, GATE_HEIGHT, 1.0), Vector3(x, GATE_HEIGHT / 2, 0), frame, gate, true)
+		_live_box(Vector3(0.10, 3.42, 1.04), Vector3(x, 2.02, 0), accent, gate)
+		Art.column(gate, Vector3(x, 0.37, 0), 0.56, 0.47, 0.74, Color("d7a679"), 8)
+		Art.gem(gate, Vector3(x, 4.62, 0), Vector3(0.65, 0.76, 0.50), accent, true)
+	_box(Vector3(width + 0.58, 0.84, 1.0), Vector3(0, 4.02, 0), frame, gate, true)
+	_box(Vector3(width - 0.62, 0.04, 0.94), Vector3(0, 0.026, 0), frame, gate)
+	_live_box(Vector3(width - 0.84, 0.018, 0.12), Vector3(0, 0.052, 0), accent, gate)
+	Art.gem(gate, Vector3(0, 4.62, 0), Vector3(0.76, 0.83, 0.61), accent, true)
+	_word(gate, title, Vector3(0, 4.04, 0.53), Color("fff0df"), 0.0094)
+	_word(gate, reverse_title, Vector3(0, 4.04, -0.53), Color("fff0df"), 0.0094).rotation.y = PI
+	return gate
 
-func _portal_surface(gate: Node3D, color: Color) -> void:
-	var effect := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(3.93, 3.52)
-	effect.mesh = quad
-	effect.position = Vector3(0, 1.80, -0.17)
-	effect.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shader := Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
-uniform vec4 tint : source_color;
-void fragment() {
-	vec2 edge = abs(UV * 2.0 - 1.0);
-	float frame = smoothstep(0.25, 1.0, max(edge.x, edge.y));
-	float ripple = 0.5 + 0.5 * sin(UV.y * 32.0 + cos(UV.x * 9.0) - TIME * 1.8);
-	vec2 p = UV - 0.5;
-	float spiral = 0.5 + 0.5 * cos(length(p) * 38.0 - 3.0 * atan(p.y, p.x + 0.0001) + TIME * 2.6);
-	ALBEDO = mix(tint.rgb * 0.55, mix(tint.rgb, vec3(1.0), 0.27), spiral);
-	ALPHA = 0.38 + frame * 0.27 + ripple * 0.08;
-}
-"""
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	material.set_shader_parameter("tint", color)
-	effect.material_override = material
-	gate.add_child(effect)
+func _lock_gate(index: int, gate: Node3D) -> void:
+	var grate := Node3D.new()
+	gate.add_child(grate)
+	locked_gates[index] = grate
+	var width := GATE_HALF_WIDTH * 2.0
+	_box(Vector3(width, 3.62, 0.28), Vector3(0, 1.81, 0), Color("383348"), grate, true)
+	for x in range(-4, 5):
+		_box(Vector3(0.075, 3.28, 0.055), Vector3(x * 0.61, 1.78, 0.16), Color("715c80"), grate)
+	_word(grate, "LOCKED", Vector3(0, 2.19, 0.23), Color("e7cfee"), 0.011)
+	var previous: Dictionary = Rules.ARENAS[index - 1]
+	_word(grate, "Clear %s" % previous.name, Vector3(0, 1.66, 0.23), Color("e2d8e6"), 0.008)
+
+func unlock_arena(index: int) -> void:
+	var grate: Node3D = locked_gates[index]
+	locked_gates.erase(index)
+	grate.queue_free()
 
 func _build_pad(index: int) -> void:
 	var weapon: Dictionary = Rules.WEAPONS[index]
@@ -273,13 +307,6 @@ func update_pad(index: int, remaining: int, active: bool) -> void:
 	pad_states[index].text = "UNLOCKED" if remaining == 0 else "%s CRYSTALS" % Rules.CRYSTAL_NAMES[weapon.currency].to_upper()
 	pad_rims[index].material_override = _material(weapon.color if active else weapon.color.darkened(0.28), true)
 	pad_gems[index].material_override = _material(weapon.color if active or remaining == 0 else weapon.color.darkened(0.30), true)
-
-func armory_exit_at(at: Vector3, open_arenas: int) -> int:
-	for index in open_arenas:
-		var outward: Vector3 = GATE_DIRECTIONS[index]
-		if at.dot(outward) > Rules.ARMORY_HALF + 0.38 and absf(at.dot(outward.cross(Vector3.UP))) < GATE_HALF_WIDTH:
-			return index
-	return -1
 
 func word(text: String, color: Color, pixel_size: float) -> Label3D:
 	var label := Label3D.new()

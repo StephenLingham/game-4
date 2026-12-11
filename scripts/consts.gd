@@ -43,8 +43,18 @@ const ARENAS := [
 	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 140.0, "boss_health": 4890.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
 ]
 const CAMPAIGN_ARENA_HALF := 33.0
-const CAMPAIGN_DURATION := 300.0
-const CAMPAIGN_BOSS_TIME := 225.0
+const CAMPAIGN_DURATION := 120.0
+const CAMPAIGN_FINALE_DURATION := 30.0
+const CAMPAIGN_FINALE_TIME := CAMPAIGN_DURATION - CAMPAIGN_FINALE_DURATION
+const CAMPAIGN_BUILDUP_PHASES := 3
+const CAMPAIGN_FINALE_WAVE_BONUS := 3
+const CAMPAIGN_FINALE_CAP_BONUS := 8
+const CAMPAIGN_FINALE_INTERVAL_SCALE := 0.72
+const CAMPAIGN_FINALE_RUNNERS := 3
+const CAMPAIGN_GUARDIAN_SLAM_INTERVAL := 3.6
+const CAMPAIGN_GUARDIAN_SLAM_WINDUP := 1.15
+const CAMPAIGN_GUARDIAN_SLAM_RADIUS := 4.4
+const CAMPAIGN_GUARDIAN_SLAM_DAMAGE_BONUS := 10.0
 const CAMPAIGN_WAVES := [4, 5, 6, 7, 8]
 const CAMPAIGN_WAVE_INTERVALS := [4.8, 4.15, 3.6, 3.05, 2.55]
 const CAMPAIGN_WAVE_CAPS := [15, 23, 32, 42, 56]

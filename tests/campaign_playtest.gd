@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Campaign = preload("res://scripts/campaign.gd")
+const Region = preload("res://scripts/armory_world.gd")
 const Rules = preload("res://scripts/consts.gd")
 
 var game: Campaign
@@ -11,7 +12,7 @@ var capture := false
 var bought := false
 var lowest := 100.0
 var peak := 0
-var next_report := 60
+var next_report := 30
 var movement := Vector2.ZERO
 var pick_order := ["damage", "count", "orbs", "rate", "spin", "radius", "size", "bounces", "slow", "push", "crit"]
 
@@ -33,6 +34,9 @@ func _run() -> void:
 	seed(random_seed)
 	game = load("res://campaign.tscn").instantiate()
 	game.progress_path = "user://spellgarden_playtest_%d_%d_%d.cfg" % [stage, random_seed, Time.get_ticks_usec()]
+	var progress := ConfigFile.new()
+	progress.set_value("arenas", "open", stage + 1)
+	progress.save(game.progress_path)
 	root.add_child(game)
 	current_scene = game
 	await physics_frame
@@ -40,14 +44,11 @@ func _run() -> void:
 	for index in loadouts[stage]:
 		game.costs_remaining[index] = 0
 	game.equipped.assign(loadouts[stage])
-	game._queue_region(Campaign.PORTAL_HALL)
-	await _frames(5)
-	game._queue_region(stage)
-	await _frames(5)
-	game._start_arena()
+	game.player.position = Region.arena_center(stage) + Vector3.UP * 0.04
+	await _frames(3)
 	print("Arena %d / seed %d / %s" % [stage + 1, random_seed, mode])
 	for tick in 60 * (int(Rules.CAMPAIGN_DURATION) + 5):
-		if game.menu == Campaign.Menu.RESULTS:
+		if game.menu == Campaign.Menu.RESULTS or game.visit == null:
 			break
 		if game.menu == Campaign.Menu.LEVEL_UP:
 			if capture:
@@ -60,12 +61,14 @@ func _run() -> void:
 			_drive()
 		if game.elapsed + 0.01 >= next_report:
 			_report()
-			next_report += 60
+			next_report += 30
 		await physics_frame
 	_set_input(Vector2.ZERO)
 	lowest = minf(lowest, game.health)
 	_report()
-	print("RESULT %s | peak %d | low %.1f | guardian %s | ranks %s" % ["WIN" if game.won else "LOSS", peak, lowest, game.boss_defeated, game.spellbook.spells.map(func(spell: Dictionary) -> int: return spell.level)])
+	var result := "LEFT" if game.visit == null else ("WIN" if game.won else "LOSS")
+	var ranks := [] if game.visit == null else game.spellbook.spells.map(func(spell: Dictionary) -> int: return spell.level)
+	print("RESULT %s | peak %d | low %.1f | guardian %s | ranks %s" % [result, peak, lowest, game.boss_defeated, ranks])
 	DirAccess.remove_absolute(game.progress_path)
 	quit(0 if game.menu == Campaign.Menu.RESULTS else 1)
 
@@ -85,21 +88,23 @@ func _choose_upgrade() -> void:
 func _drive() -> void:
 	if mode == "idle":
 		return
-	var origin := Vector2(game.player.position.x, game.player.position.z)
+	var world_origin := Vector2(game.player.position.x, game.player.position.z)
+	var center := Region.arena_center(stage)
+	var origin := world_origin - Vector2(center.x, center.z)
 	var loot := Vector2.ZERO
 	var nearest_pickup := INF
 	var nearest_enemy := INF
 	var forces := Vector2.ZERO
 	var enemies := get_nodes_in_group("enemies")
 	for pickup in get_nodes_in_group("pickups"):
-		var delta := Vector2(pickup.position.x, pickup.position.z) - origin
+		var delta := Vector2(pickup.position.x, pickup.position.z) - world_origin
 		if delta.length_squared() < nearest_pickup:
 			loot = delta
 			nearest_pickup = delta.length_squared()
 	for enemy in enemies:
 		if enemy.defeated:
 			continue
-		var delta := origin - Vector2(enemy.position.x, enemy.position.z)
+		var delta := world_origin - Vector2(enemy.position.x, enemy.position.z)
 		var distance := delta.length()
 		nearest_enemy = minf(nearest_enemy, distance)
 		forces += delta.normalized() * maxf(0.0, (10.0 - distance) / 10.0)
@@ -121,10 +126,22 @@ func _drive() -> void:
 		wish *= 0.2
 	if mode == "cautious" and nearest_enemy < 8.0:
 		wish = _escape_direction(origin, wish, enemies)
+	if game.slam_warning != null:
+		var mark := game.slam_warning.position
+		var escape := world_origin - Vector2(mark.x, mark.z)
+		if escape.length() <= Rules.CAMPAIGN_GUARDIAN_SLAM_RADIUS + 0.8:
+			wish += (escape.normalized() if escape.length() > 0.1 else wish.normalized()) * 1.6
 	movement = movement.lerp(wish.limit_length(), 0.75)
+	var margin := Rules.CAMPAIGN_ARENA_HALF - 3.8
+	if absf(origin.x) > margin and origin.x * movement.x >= 0.0:
+		movement.x = -signf(origin.x) * 0.65
+	if absf(origin.y) > margin and origin.y * movement.y >= 0.0:
+		movement.y = -signf(origin.y) * 0.65
 	_set_input(movement)
 	Input.action_release("dash")
-	if nearest_enemy < 2.6 and movement.length() > 0.5 and game.player.dash_cooldown <= 0.0:
+	var dash_end := origin + movement.normalized() * Rules.DASH_DISTANCE
+	var can_dash := maxf(absf(dash_end.x), absf(dash_end.y)) < Rules.CAMPAIGN_ARENA_HALF - 1.4
+	if can_dash and nearest_enemy < 2.6 and movement.length() > 0.5 and game.player.dash_cooldown <= 0.0:
 		game.player.rotation.y = atan2(-movement.x, -movement.y)
 		_set_input(Vector2(0, -1))
 		Input.action_press("dash")
@@ -132,6 +149,7 @@ func _drive() -> void:
 func _escape_direction(origin: Vector2, wish: Vector2, enemies: Array[Node]) -> Vector2:
 	var best := -INF
 	var chosen := Vector2.ZERO
+	var center := Region.arena_center(stage)
 	for index in 12:
 		var direction := Vector2.from_angle(float(index) * TAU / 12.0)
 		var end := origin + direction * 5.4
@@ -141,7 +159,7 @@ func _escape_direction(origin: Vector2, wish: Vector2, enemies: Array[Node]) -> 
 		for enemy in enemies:
 			if enemy.defeated:
 				continue
-			var predicted := Vector2(enemy.position.x, enemy.position.z) + Vector2(enemy.velocity.x, enemy.velocity.z) * 0.42
+			var predicted := Vector2(enemy.position.x - center.x, enemy.position.z - center.z) + Vector2(enemy.velocity.x, enemy.velocity.z) * 0.42
 			var approach := Geometry2D.get_closest_point_to_segment(predicted, origin + direction * 2.4, end)
 			clearance = minf(clearance, predicted.distance_to(approach))
 		var score := clearance + direction.dot(wish.normalized()) * 1.3 - end.length() * 0.07
