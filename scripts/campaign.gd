@@ -12,7 +12,7 @@ const Art = preload("res://scripts/mage_art.gd")
 const ARMORY := -1
 const GROUNDS := -2
 
-enum Menu { CLOSED, LOADOUT, LEVEL_UP, PAUSE, RESULTS }
+enum Menu { CLOSED, LOADOUT, LEVEL_UP, PAUSE, RESULTS, RESET }
 
 var progress_path := "user://armory_progress.cfg"
 var balances: Array[int] = [0, 0, 0, 0]
@@ -58,6 +58,9 @@ func _ready() -> void:
 	_load_progress()
 	hud = HUD.new()
 	add_child(hud)
+	_build_world()
+
+func _build_world() -> void:
 	world = Region.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -114,11 +117,12 @@ func _input(event: InputEvent) -> void:
 			Menu.CLOSED: _show_pause()
 			Menu.PAUSE, Menu.LOADOUT: _close_menu()
 			Menu.RESULTS: _continue_after_results()
+			Menu.RESET: _show_pause()
 		get_viewport().set_input_as_handled()
 	elif menu == Menu.CLOSED and arena < 0 and event.physical_keycode == KEY_L:
 		_show_loadout()
 		get_viewport().set_input_as_handled()
-	elif menu != Menu.CLOSED and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+	elif menu != Menu.CLOSED and menu != Menu.RESET and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		hud.choose_option(event.keycode - KEY_1)
 		get_viewport().set_input_as_handled()
 
@@ -555,12 +559,45 @@ func _apply_upgrade(choice: int) -> void:
 func _show_pause() -> void:
 	_open_menu(Menu.PAUSE, "Paused", "Crystals and spell purchases save as you play.")
 	hud.add_option("Resume", "Continue playing", HUD.PAPER, _close_menu)
-	if visit != null:
+	if arena < 0:
+		hud.add_option("Reset all progress", "Start over from the Spell Shop", Color("ff9d9d"), _confirm_reset)
+	elif visit != null:
 		hud.show_stats(spellbook.spells, level, health)
 
+func _confirm_reset(error := "") -> void:
+	var description := "This clears your crystals, spells, loadout,\nand arena unlocks. It cannot be undone."
+	if not error.is_empty():
+		description += "\n\n" + error
+	_open_menu(Menu.RESET, "Start over?", description)
+	hud.add_option("Cancel", "Keep your progress", HUD.PAPER, _show_pause)
+	hud.add_option("Reset all progress", "Erase your save and restart", Color("ff9d9d"), _reset_progress)
+
+func _reset_progress() -> void:
+	if menu != Menu.RESET or arena >= 0:
+		return
+	var fresh_save := ConfigFile.new()
+	# Writing the starter loadout also persists the reset in Web storage.
+	fresh_save.set_value("loadout", "equipped", [Rules.WEAPONS[0].id])
+	var result := fresh_save.save(progress_path)
+	if result != OK:
+		_confirm_reset("Couldn't reset your save. Try again or cancel.")
+		push_warning("Could not reset spell shop progress: %s" % error_string(result))
+		return
+	_load_progress()
+	_reset_run()
+	selected_spells.clear()
+	arena = ARMORY
+	remove_child(world)
+	world.queue_free()
+	_build_world()
+	restore_look = false
+	_close_menu()
+	hud.flash("Progress reset")
+
 func _open_menu(which: Menu, title: String, description: String) -> void:
+	if menu == Menu.CLOSED:
+		restore_look = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	menu = which
-	restore_look = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	get_tree().paused = true
 	hud.open_menu(title, description)
 

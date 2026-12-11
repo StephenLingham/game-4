@@ -26,6 +26,7 @@ func _run() -> void:
 	var player := game.player
 	var camera := player.camera
 	var world := game.world
+	var shop_spawn := player.position
 	_expect(game.arena == Campaign.ARMORY and world.pad_counts.size() == 10 and world.locked_gates.size() == 3, "the shop and locked arena arches share the same world")
 	_expect(game.costs_remaining.count(0) == 1 and game.costs_remaining[0] == 0 and game.equipped == [0] and game.open_arenas == 1, "a fresh save unlocks only Zap and Verdant Ruins")
 	await _snapshot("shop")
@@ -51,9 +52,13 @@ func _run() -> void:
 	await _test_spells()
 	await _test_timing_and_crystals()
 	await _test_save()
+	await _test_reset(shop_spawn)
 	_finish()
 
 func _test_progression() -> void:
+	_press_key(KEY_ESCAPE)
+	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 1, "the arena pause menu offers no progress reset during combat")
+	_press_key(KEY_ESCAPE)
 	for enemy in get_nodes_in_group("enemies"):
 		enemy.queue_free()
 	game.wave_clock = 300.0
@@ -326,6 +331,48 @@ func _test_save() -> void:
 	reloaded._load_progress()
 	_expect(reloaded.costs_remaining[3] == 0 and reloaded.equipped == [3] and reloaded.open_arenas == 3 and reloaded.balances == [7, 0, 0, 0], "existing saves retain weapon unlocks, currency, and arena progress")
 	reloaded.free()
+
+func _test_reset(shop_spawn: Vector3) -> void:
+	await _walk("move_left", 65, func() -> bool: return game.arena == Campaign.GROUNDS)
+	var saved := FileAccess.get_file_as_string(save_path)
+	var balance := game.balances.duplicate()
+	_press_key(KEY_ESCAPE)
+	_expect(game.arena == Campaign.GROUNDS and game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 2, "Escape in the grounds offers a progress reset")
+	game.hud.choose_option(1)
+	_expect(game.menu == Campaign.Menu.RESET and game.hud.actions.size() == 2, "selecting reset asks for confirmation first")
+	_expect(get_root().gui_get_focus_owner() == game.hud.actions[0], "confirmation focuses Cancel by default")
+	await _snapshot("reset_confirmation")
+	_press_key(KEY_2)
+	_expect(game.menu == Campaign.Menu.RESET, "repeating the pause shortcut cannot confirm a reset")
+	_press_key(KEY_ESCAPE)
+	_expect(game.menu == Campaign.Menu.PAUSE and game.balances == balance and FileAccess.get_file_as_string(save_path) == saved, "cancel keeps progress in memory and on disk")
+	game.hud.choose_option(1)
+	game.hud.choose_option(1)
+	await _frames(4)
+	_expect(game.menu == Campaign.Menu.CLOSED and not paused and game.arena == Campaign.ARMORY, "confirming reset returns to the starting shop")
+	_expect(game.player.position.distance_to(shop_spawn) < 0.1 and game.open_arenas == 1 and game.world.locked_gates.size() == 3, "reset restores the starting position and arena gates")
+	var prices := Rules.WEAPONS.map(func(weapon: Dictionary) -> int: return weapon.cost)
+	_expect(game.costs_remaining == prices and game.equipped == [0] and game.balances == [0, 0, 0, 0], "reset restores all weapon prices, the Zap loadout, and empty crystal balances")
+	var reloaded := Campaign.new()
+	reloaded.progress_path = save_path
+	reloaded._load_progress()
+	_expect(reloaded.costs_remaining == prices and reloaded.equipped == [0] and reloaded.open_arenas == 1 and reloaded.balances == [0, 0, 0, 0], "reset persists across reload, including for a legacy save")
+	reloaded.free()
+	_press_key(KEY_ESCAPE)
+	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 2, "Escape also offers a reset in the shop")
+	_press_key(KEY_ESCAPE)
+
+func _press_key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = true
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
 
 func _walk(action: StringName, count: int, until: Callable) -> void:
 	Input.action_press(action)

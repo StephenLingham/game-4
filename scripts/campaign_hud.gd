@@ -156,7 +156,7 @@ func set_weapons(spells: Array[Dictionary]) -> void:
 
 func set_controls(in_arena: bool) -> void:
 	var look := "Mouse / Left and Right to look" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to look / Left and Right to turn"
-	var hint := "WASD Move   ·   %s   ·   L Spells   ·   P Pause" % look
+	var hint := "WASD Move   ·   %s   ·   L Spells   ·   Esc Pause" % look
 	if in_arena:
 		hint = "WASD Move   ·   %s   ·   Space Jump   ·   E Dash   ·   P Pause" % look
 	if controls.text != hint:
@@ -258,7 +258,7 @@ func _stat_count(spells: Array[Dictionary]) -> int:
 func add_option(title: String, description: String, color: Color, action: Callable, badge := "") -> void:
 	var button := _option(menu_options, title, description, color, action, badge)
 	if actions.size() == 1:
-		button.grab_focus.call_deferred()
+		button.grab_focus()
 
 func _option(parent: Control, title: String, description: String, color: Color, action: Callable, badge := "", toggle := false) -> Button:
 	var button := Button.new()
