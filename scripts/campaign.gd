@@ -11,6 +11,7 @@ const Spellbook = preload("res://scripts/spellbook.gd")
 const Art = preload("res://scripts/mage_art.gd")
 const ARMORY := -1
 const GROUNDS := -2
+const LAYOUT_LAB := -3
 
 enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET, CLEARING, EXITED }
 
@@ -25,6 +26,7 @@ var hud: HUD
 var visit: Node3D
 var spellbook: Spellbook
 var arena := ARMORY
+var arena_room := -1
 var menu := Menu.CLOSED
 var restore_look := false
 
@@ -87,11 +89,23 @@ func _build_world() -> void:
 func _physics_process(delta: float) -> void:
 	if menu != Menu.CLOSED or not player.alive:
 		return
-	var next := world.arena_at(player.position)
-	if next < 0 or next >= open_arenas:
-		next = ARMORY if player.position.z >= -Rules.ARMORY_HALF else GROUNDS
-	if next != arena:
+	var destination := world.portal_destination(player.position)
+	if destination != Vector3.INF:
+		player.position = destination
+		player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
+	var next_room := world.arena_at(player.position)
+	if next_room >= open_arenas and not world.is_lab_room(next_room):
+		next_room = -1
+	var next := world.room_stage(next_room)
+	if next_room < 0:
+		if world.in_layout_lab(player.position):
+			next = LAYOUT_LAB
+		else:
+			next = ARMORY if player.position.z >= -Rules.ARMORY_HALF else GROUNDS
+	if next != arena or next_room != arena_room:
 		var was_fighting := visit != null
+		var was_practice := world.is_lab_room(arena_room)
 		_end_visit()
 		if active_pad >= 0:
 			var previous := active_pad
@@ -99,19 +113,20 @@ func _physics_process(delta: float) -> void:
 			_refresh_pad(previous)
 			purse_label.hide()
 		arena = next
+		arena_room = next_room
 		if arena >= 0:
 			_begin_visit()
 		_show_location()
 		if visit != null:
 			var starter: Dictionary = spellbook.spells[0].data
-			hud.flash("Starting spell  ·  %s" % starter.name, starter.color)
-		if was_fighting:
+			var intro := "Practice" if world.is_lab_room(arena_room) else "Starting spell"
+			hud.flash("%s  ·  %s" % [intro, starter.name], starter.color)
+		elif was_fighting and not was_practice:
 			hud.flash("Left the arena. Collected crystals are saved.")
 	if arena == ARMORY:
 		_update_armory(delta)
 	elif visit != null:
 		_update_arena(delta)
-	hud.set_controls(visit != null)
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -164,19 +179,15 @@ func _show_location() -> void:
 	match arena:
 		ARMORY:
 			hud.set_location("Spell Shop", false, HUD.GOLD)
-			hud.objective.text = "Stand on a spell tile to buy it  ·  Arena Grounds ahead"
 		GROUNDS:
 			hud.set_location("Arena Grounds", false, HUD.GOLD)
-			hud.objective.text = "Walk through an open arch to begin"
+		LAYOUT_LAB:
+			hud.set_location("Layout Lab", false, HUD.GOLD)
 		_:
 			var stage: Dictionary = Rules.ARENAS[arena]
-			hud.set_location(stage.name, visit != null, stage.accent)
-			if visit == null:
-				hud.objective.text = "Walk back through the arch to the grounds"
-			else:
-				hud.set_status("Walk back through the arch to leave")
+			hud.set_location("", visit != null, stage.accent)
+			if visit != null:
 				_update_arena_hud()
-	hud.set_controls(visit != null)
 
 func _reset_run() -> void:
 	level = 1
@@ -349,13 +360,13 @@ func _update_guardian_slam(delta: float) -> void:
 	fade.tween_property(impact, "scale", Vector3(1.12, 0.1, 1.12), 0.25)
 	fade.tween_callback(impact.queue_free)
 	slam_clock = slam.recovery
-	hud.set_status("Walk back through the arch to leave")
+	hud.set_status("")
 
 func guardian_slam_radius() -> float:
 	return Rules.CAMPAIGN_GUARDIAN_SLAMS[arena].radius
 
 func _spawn_position() -> Vector3:
-	var center := Region.arena_center(arena)
+	var center := world.room_center(arena_room)
 	var offset := player.position - center
 	var at := Vector2(offset.x, offset.z)
 	var velocity := Vector2(player.velocity.x, player.velocity.z)
@@ -366,8 +377,11 @@ func _spawn_position() -> Vector3:
 		if forward and attempt < 14:
 			angle = velocity.angle() + randf_range(-Rules.ENEMY_SPAWN_FORWARD_HALF_ANGLE, Rules.ENEMY_SPAWN_FORWARD_HALF_ANGLE)
 		var point := at + Vector2.from_angle(angle) * randf_range(12.0, 19.0)
-		if absf(point.x) < edge and absf(point.y) < edge:
-			return center + Vector3(point.x, 0.06, point.y)
+		var candidate := center + Vector3(point.x, 0.06, point.y)
+		if world.has_spawn_clearance(arena_room, candidate, 5.3):
+			return candidate
+	if world.is_lab_room(arena_room):
+		return world.lab_spawn_fallback(arena_room, player.position)
 	var fallback := at.move_toward(Vector2.ZERO, 15.0) if at.length() > 5.0 else at + Vector2(15.0, 0)
 	return center + Vector3(clampf(fallback.x, -edge, edge), 0.06, clampf(fallback.y, -edge, edge))
 
@@ -437,7 +451,7 @@ func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -
 		if slam_warning != null:
 			slam_warning.queue_free()
 			slam_warning = null
-			hud.set_status("Walk back through the arch to leave")
+			hud.set_status("")
 		var notice := "%s defeated" % Rules.ARENAS[arena].boss
 		if boss_spawned:
 			_end_guardian_rally()
@@ -498,15 +512,17 @@ func _on_pickup(kind: String, amount: float) -> void:
 		var currency := Rules.CRYSTAL_KINDS.find(kind)
 		if currency >= 0:
 			_award_crystals(currency, int(amount))
-			_save_progress()
+			if not world.is_lab_room(arena_room):
+				_save_progress()
 
 func _award_crystals(currency: int, amount: int) -> void:
-	balances[currency] += amount
 	run_crystals += amount
-	hud.set_balances(balances)
+	if not world.is_lab_room(arena_room):
+		balances[currency] += amount
+		hud.set_balances(balances)
 
 func _on_hurt(amount: float) -> void:
-	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS] or world.arena_at(player.position) != arena:
+	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS] or world.arena_at(player.position) != arena_room:
 		return
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
@@ -521,25 +537,26 @@ func _finish_run(survived: bool) -> void:
 		return
 	won = true
 	var swept := _sweep_crystals()
-	var previous := open_arenas
-	open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
 	var detail := ""
-	if open_arenas > previous:
-		world.unlock_arena(open_arenas - 1)
-		detail = "\n%s is now open." % Rules.ARENAS[open_arenas - 1].name
-	_save_progress()
+	if not world.is_lab_room(arena_room):
+		var previous := open_arenas
+		open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
+		if open_arenas > previous:
+			world.unlock_arena(open_arenas - 1)
+			detail = "\nAnother arena is open."
+		_save_progress()
 	if swept:
 		_update_arena_hud()
 		hud.hide_notice()
 		hud.set_status("Collecting remaining crystals…")
 		await get_tree().create_timer(Rules.CAMPAIGN_CRYSTAL_SWEEP_TIME).timeout
-	_show_results("Arena cleared", detail)
+	_show_results("Practice cleared" if world.is_lab_room(arena_room) else "Arena cleared", detail)
 
 func _sweep_crystals() -> bool:
 	menu = Menu.CLEARING
 	restore_look = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	get_tree().paused = true
-	_drop_crystals(crystal_budget - crystals_dropped, Region.arena_center(arena))
+	_drop_crystals(crystal_budget - crystals_dropped, world.room_center(arena_room))
 	var swept := false
 	var destination := player.global_position + Vector3.UP
 	for node in visit.get_children():
@@ -560,7 +577,7 @@ func _show_results(title: String, detail := "") -> void:
 	var report := "%d:%02d survived   ·   %d defeats   ·   %d %s crystals%s" % [
 		seconds / 60, seconds % 60, kills, run_crystals, Rules.CRYSTAL_NAMES[stage.currency].to_lower(), detail]
 	_open_menu(Menu.RESULTS, title, report)
-	hud.add_option("Continue", "Walk back to the grounds", HUD.PAPER, _continue_after_results)
+	hud.add_option("Continue", "", HUD.PAPER, _continue_after_results)
 
 func _continue_after_results() -> void:
 	if menu != Menu.RESULTS:
@@ -570,14 +587,8 @@ func _continue_after_results() -> void:
 	_close_menu()
 
 func _update_arena_hud() -> void:
-	var stage: Dictionary = Rules.ARENAS[arena]
 	var seconds := ceili(Rules.CAMPAIGN_DURATION - elapsed - 0.00001)
-	var goal := "Survive the arena"
-	if boss_defeated:
-		goal = "Final wave · Guardian defeated"
-	elif boss_spawned:
-		goal = "Final wave · %s" % stage.boss
-	hud.objective.text = "%d:%02d  ·  %s" % [seconds / 60, seconds % 60, goal]
+	hud.set_arena_time(seconds)
 	hud.set_vitals(health, level, xp, xp_goal)
 
 func _unlocked_spells() -> Array[int]:
@@ -657,7 +668,10 @@ func _apply_offer(choice: int) -> void:
 	_check_level_up.call_deferred()
 
 func _show_pause() -> void:
-	_open_menu(Menu.PAUSE, "Paused", "Crystals and spell purchases save as you play.")
+	var description := "Crystals and spell purchases save as you play."
+	if world.is_lab_room(arena_room) or arena == LAYOUT_LAB:
+		description = "Practice runs use your unlocked spells. Practice crystals and clears stay in the lab."
+	_open_menu(Menu.PAUSE, "Paused", description)
 	hud.add_option("Resume", "Continue playing", HUD.PAPER, _close_menu)
 	if arena < 0:
 		hud.add_option("Reset all progress", "Start over from the Spell Shop", Color("ff9d9d"), _confirm_reset)

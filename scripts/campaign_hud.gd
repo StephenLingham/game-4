@@ -9,7 +9,8 @@ const GOLD := Color("ffe29a")
 const BORDER := Color("746393")
 
 var area_title: Label
-var objective: Label
+var arena_timer: Label
+var location_panel: PanelContainer
 var wallet: Array[Label] = []
 var vitals: PanelContainer
 var health: ProgressBar
@@ -18,7 +19,6 @@ var level_text: Label
 var health_text: Label
 var weapon_panel: PanelContainer
 var weapon_slots: Array[Label] = []
-var controls: Label
 var status_panel: PanelContainer
 var status: Label
 var notice: Label
@@ -32,10 +32,11 @@ var stats_panel: PanelContainer
 var actions: Array[Button] = []
 
 func _ready() -> void:
-	var header := _corner_panel(Control.PRESET_TOP_LEFT, Vector2(22, 20), Vector2(366, 76))
-	var header_content := _column(header)
+	location_panel = _corner_panel(Control.PRESET_TOP_LEFT, Vector2(22, 20), Vector2.ZERO)
+	var header_content := _column(location_panel)
 	area_title = _label(header_content, "", 26, PAPER)
-	objective = _label(header_content, "", 15, SECONDARY)
+	arena_timer = _label(header_content, "", 24, PAPER)
+	arena_timer.hide()
 	var bank := _corner_panel(Control.PRESET_TOP_RIGHT, Vector2(-304, 20), Vector2(282, 48))
 	var balances := GridContainer.new()
 	balances.columns = 2
@@ -69,16 +70,6 @@ func _ready() -> void:
 	status_panel = _corner_panel(Control.PRESET_CENTER_BOTTOM, Vector2(-265, -103), Vector2(530, 43))
 	status = _label(status_panel, "", 17, PAPER)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	controls = _label(self, "", 15, PAPER)
-	controls.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	controls.offset_left = -380
-	controls.offset_right = 380
-	controls.offset_top = -37
-	controls.offset_bottom = -8
-	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	controls.add_theme_constant_override("outline_size", 6)
-	controls.add_theme_color_override("font_outline_color", INK)
-
 	notice = _label(self, "", 26, GOLD)
 	notice.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	notice.offset_left = -340
@@ -122,9 +113,16 @@ func _fit_menu() -> void:
 
 func set_location(title: String, in_arena: bool, color: Color) -> void:
 	area_title.text = title
+	area_title.visible = not title.is_empty()
 	area_title.add_theme_color_override("font_color", color)
+	arena_timer.visible = in_arena
+	location_panel.visible = area_title.visible or in_arena
+	location_panel.reset_size()
 	vitals.visible = in_arena
 	weapon_panel.visible = in_arena
+
+func set_arena_time(seconds: int) -> void:
+	arena_timer.text = "%d:%02d" % [seconds / 60, seconds % 60]
 
 func set_status(message: String) -> void:
 	status.text = message
@@ -149,14 +147,6 @@ func set_weapons(spells: Array[Dictionary]) -> void:
 			var spell := spells[index]
 			slot.text = "%s  %d" % [spell.data.name, spell.level]
 			slot.add_theme_color_override("font_color", spell.data.color)
-
-func set_controls(in_arena: bool) -> void:
-	var look := "Mouse / Left and Right to look" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to look / Left and Right to turn"
-	var hint := "WASD Move   ·   %s   ·   Esc Pause" % look
-	if in_arena:
-		hint = "WASD Move   ·   %s   ·   Space Jump   ·   E Dash   ·   P Pause" % look
-	if controls.text != hint:
-		controls.text = hint
 
 func hide_notice() -> void:
 	if notice_tween and notice_tween.is_valid():

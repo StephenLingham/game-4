@@ -2,6 +2,7 @@ extends SceneTree
 
 const Campaign = preload("res://scripts/campaign.gd")
 const Region = preload("res://scripts/armory_world.gd")
+const Radial = preload("res://scripts/radial_layout.gd")
 const Rules = preload("res://scripts/consts.gd")
 const Spellbook = preload("res://scripts/spellbook.gd")
 const Shot = preload("res://scripts/spell_shot.gd")
@@ -62,6 +63,7 @@ func _run() -> void:
 	await _test_timing_and_crystals()
 	await _test_save()
 	await _test_reset(shop_spawn)
+	await _test_layout_lab()
 	_finish()
 
 func _test_progression() -> void:
@@ -529,6 +531,64 @@ func _test_reset(shop_spawn: Vector3) -> void:
 	_press_key(KEY_ESCAPE)
 	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 3, "Escape also offers reset and Exit Game in the shop")
 	_press_key(KEY_ESCAPE)
+
+func _test_layout_lab() -> void:
+	for label: Label3D in game.world.find_children("*", "Label3D", true, false):
+		_expect(not label.text.contains("crystal drops") and not label.text.contains("←") and not label.text.contains("→"),
+			"the old arena captions and directional signs are gone")
+		_expect(Rules.ARENAS.all(func(stage: Dictionary) -> bool: return not label.text.containsn(stage.name)),
+			"arena names are absent from the world signage")
+
+	game.player.position = Region.SHOP_PORTAL + Vector3.UP * 0.04
+	await _frames(6)
+	_expect(game.arena == Campaign.LAYOUT_LAB and game.visit == null and game.player.is_on_floor(),
+		"the shop portal opens onto the circular practice hub")
+	_expect(game.hud.area_title.text == "Layout Lab" and not game.hud.arena_timer.visible and not game.hud.status_panel.visible,
+		"the hub shows a location name without instructions or an arena timer")
+	if capture:
+		var overhead := Camera3D.new()
+		overhead.projection = Camera3D.PROJECTION_ORTHOGONAL
+		overhead.size = 182.0
+		overhead.position = Radial.CENTER + Vector3.UP * 108.0
+		game.add_child(overhead)
+		overhead.look_at(Radial.CENTER, Vector3.FORWARD)
+		overhead.make_current()
+		await _snapshot("layout_lab")
+		game.player.camera.make_current()
+		overhead.queue_free()
+
+	var before := game.balances.duplicate()
+	for sector in Radial.DOOR_COUNT:
+		var room := Region.ARENA_ENTRIES.size() + sector
+		var direction := (Radial.sector_center(sector) - Radial.CENTER).normalized()
+		game.player.position = Radial.CENTER + direction * 16.0 + Vector3.UP * 0.04
+		game.player.velocity = Vector3.ZERO
+		game.player.rotation.y = atan2(-direction.x, -direction.z)
+		await _frames(3)
+		await _walk("move_forward", 70, func() -> bool: return game.arena_room == room)
+		_expect(game.arena_room == room and game.visit != null and game.arena == game.world.room_stage(room),
+			"door %d reaches its own wedge and starts combat" % sector)
+		if game.arena_room != room:
+			return
+		_expect(not game.hud.area_title.visible and game.hud.arena_timer.visible and not game.hud.status_panel.visible,
+			"the wedge HUD shows the timer without the arena title or tutorial text")
+		for attempt in 12:
+			_expect(game.world.has_spawn_clearance(room, game._spawn_position(), 5.3),
+				"practice spawns stay away from the doorway, side walls and outer edge")
+		if sector == Radial.DOOR_COUNT - 1:
+			game._on_pickup(Rules.CRYSTAL_KINDS[game.arena], 1.0)
+			game.elapsed = Rules.CAMPAIGN_DURATION
+			await _frames(85)
+			_expect(game.won and game.menu == Campaign.Menu.RESULTS and game.run_crystals > 0,
+				"the last practice door supports a full run and crystal sweep")
+			_expect(game.balances == before and game.open_arenas == 1, "practice rewards and clears stay outside campaign progress")
+			game._continue_after_results()
+		await _walk("move_back", 70, func() -> bool: return game.arena == Campaign.LAYOUT_LAB)
+		_expect(game.arena == Campaign.LAYOUT_LAB and game.visit == null, "the same door leads back to the hub")
+
+	game.player.position = Radial.CENTER + Vector3.UP * 0.04
+	await _frames(6)
+	_expect(game.arena == Campaign.ARMORY and game.player.position.z < Region.SHOP_PORTAL.z, "the hub portal returns safely to the Spell Shop")
 
 func _press_key(code: Key) -> void:
 	var event := InputEventKey.new()
