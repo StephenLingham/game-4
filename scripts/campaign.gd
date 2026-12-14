@@ -12,13 +12,12 @@ const Art = preload("res://scripts/mage_art.gd")
 const ARMORY := -1
 const GROUNDS := -2
 
-enum Menu { CLOSED, LOADOUT, LEVEL_UP, PAUSE, RESULTS, RESET }
+enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET }
 
 var progress_path := "user://armory_progress.cfg"
 var balances: Array[int] = [0, 0, 0, 0]
 var costs_remaining: Array[int] = []
 var open_arenas := 1
-var equipped: Array[int] = [0]
 
 var world: Region
 var player: Player
@@ -28,7 +27,6 @@ var spellbook: Spellbook
 var arena := ARMORY
 var menu := Menu.CLOSED
 var restore_look := false
-var selected_spells: Array[int] = []
 
 var level := 1
 var xp := 0
@@ -44,7 +42,7 @@ var boss_defeated := false
 var slam_clock := 0.0
 var slam_warning: Node3D
 var won := false
-var pending_upgrades: Array[Dictionary] = []
+var pending_offers: Array[Dictionary] = []
 
 var active_pad := -1
 var spend_clock := 0.0
@@ -71,7 +69,6 @@ func _build_world() -> void:
 	player.in_armory = true
 	player.position = Vector3(0, 0.04, 8.15)
 	world.add_child(player)
-	player.set_weapon_color(Rules.WEAPONS[equipped[0]].color)
 	player.hurt.connect(_on_hurt)
 	purse_label = world.word("", Color.WHITE, 0.012)
 	purse_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -101,6 +98,9 @@ func _physics_process(delta: float) -> void:
 		if arena >= 0:
 			_begin_visit()
 		_show_location()
+		if visit != null:
+			var starter: Dictionary = spellbook.spells[0].data
+			hud.flash("Starting spell  ·  %s" % starter.name, starter.color)
 		if was_fighting:
 			hud.flash("Left the arena. Collected crystals are saved.")
 	if arena == ARMORY:
@@ -115,12 +115,9 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.physical_keycode == KEY_P:
 		match menu:
 			Menu.CLOSED: _show_pause()
-			Menu.PAUSE, Menu.LOADOUT: _close_menu()
+			Menu.PAUSE: _close_menu()
 			Menu.RESULTS: _continue_after_results()
 			Menu.RESET: _show_pause()
-		get_viewport().set_input_as_handled()
-	elif menu == Menu.CLOSED and arena < 0 and event.physical_keycode == KEY_L:
-		_show_loadout()
 		get_viewport().set_input_as_handled()
 	elif menu != Menu.CLOSED and menu != Menu.RESET and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		hud.choose_option(event.keycode - KEY_1)
@@ -134,7 +131,9 @@ func _begin_visit() -> void:
 	spellbook = Spellbook.new()
 	spellbook.player = player
 	visit.add_child(spellbook)
-	spellbook.loadout(equipped)
+	var starter: int = _unlocked_spells().pick_random()
+	spellbook.equip(starter)
+	player.set_weapon_color(Rules.WEAPONS[starter].color)
 	player.in_armory = false
 	hud.set_weapons(spellbook.spells)
 
@@ -147,6 +146,7 @@ func _end_visit() -> void:
 	spellbook = null
 	slam_warning = null
 	player.in_armory = true
+	player.set_weapon_color(Rules.WEAPONS[0].color)
 	player.dash_timer = 0.0
 	player.dash_cooldown = 0.0
 	player.hurt_cooldown = 0.0
@@ -187,7 +187,7 @@ func _reset_run() -> void:
 	boss_defeated = false
 	slam_clock = 0.0
 	won = false
-	pending_upgrades.clear()
+	pending_offers.clear()
 	active_pad = -1
 	spend_clock = 0.0
 
@@ -488,39 +488,21 @@ func _update_arena_hud() -> void:
 	hud.objective.text = "%d:%02d  ·  %s" % [seconds / 60, seconds % 60, goal]
 	hud.set_vitals(health, level, xp, xp_goal)
 
-func _show_loadout() -> void:
-	selected_spells.assign(equipped)
-	_open_menu(Menu.LOADOUT, "Choose your spells", "Equip up to four. Spells cast automatically in arenas.")
-	_update_loadout()
-
-func _update_loadout() -> void:
+func _unlocked_spells() -> Array[int]:
 	var unlocked: Array[int] = []
 	for index in Rules.WEAPONS.size():
 		if costs_remaining[index] == 0:
 			unlocked.append(index)
-	hud.show_loadout(unlocked, selected_spells, _toggle_spell, _equip_spells, _close_menu)
-
-func _toggle_spell(index: int) -> void:
-	if menu != Menu.LOADOUT or costs_remaining[index] > 0:
-		return
-	if index in selected_spells:
-		selected_spells.erase(index)
-	elif selected_spells.size() < Rules.MAX_WEAPONS:
-		selected_spells.append(index)
-	_update_loadout()
-
-func _equip_spells() -> void:
-	if menu != Menu.LOADOUT or selected_spells.is_empty():
-		return
-	equipped.assign(selected_spells)
-	player.set_weapon_color(Rules.WEAPONS[equipped[0]].color)
-	_save_progress()
-	_close_menu()
+	return unlocked
 
 func _check_level_up() -> void:
 	if menu != Menu.CLOSED or visit == null or not player.alive:
 		return
-	if spellbook.spells.all(func(spell: Dictionary) -> bool: return spell.level == Rules.MAX_WEAPON_LEVEL):
+	var new_spells: Array[int] = []
+	if spellbook.spells.size() < Rules.MAX_WEAPONS:
+		new_spells = _unlocked_spells().filter(func(index: int) -> bool: return not spellbook.has_spell(index))
+	var upgrades := spellbook.available_upgrades()
+	if new_spells.is_empty() and upgrades.is_empty():
 		xp_goal = Rules.CAMPAIGN_MAX_RANK_XP
 		if xp >= xp_goal:
 			health = minf(Rules.PLAYER_MAX_HEALTH, health + Rules.CAMPAIGN_MAX_RANK_HEAL * (xp / xp_goal))
@@ -528,29 +510,49 @@ func _check_level_up() -> void:
 		return
 	if xp < xp_goal:
 		return
-	var eligible := spellbook.available_upgrades()
-	if eligible.is_empty():
-		return
 	xp -= xp_goal
 	level += 1
 	xp_goal += Rules.CAMPAIGN_XP_LEVEL_STEP
 	_update_arena_hud()
-	_open_menu(Menu.LEVEL_UP, "Level %d" % level, "Choose a spell upgrade for this visit.")
-	eligible.shuffle()
-	pending_upgrades = eligible.slice(0, 3)
-	for index in pending_upgrades.size():
-		var offer := pending_upgrades[index]
+	var prompt := "Choose a new spell or an upgrade."
+	if new_spells.is_empty():
+		prompt = "Choose a spell upgrade."
+	elif upgrades.is_empty():
+		prompt = "Choose a new spell."
+	_open_menu(Menu.LEVEL_UP, "Spell Shop  ·  Level %d" % level, "%s  ·  %d / %d equipped" % [
+		prompt, spellbook.spells.size(), Rules.MAX_WEAPONS])
+	_roll_offers(new_spells, upgrades)
+	for index in pending_offers.size():
+		var offer := pending_offers[index]
+		if offer.has("weapon"):
+			var weapon: Dictionary = Rules.WEAPONS[offer.weapon]
+			hud.add_option(weapon.name, weapon.description, weapon.color, _apply_offer.bind(index), "New spell")
+			continue
 		var spell: Dictionary = offer.spell
 		var stat: String = offer.stat
 		var change := "%s  %s to %s" % [Rules.SPELL_STAT_NAMES[stat], Spellbook.stat_text(stat, spell.stats[stat]), Spellbook.stat_text(stat, offer.value)]
-		hud.add_option(spell.data.name, change, spell.data.color, _apply_upgrade.bind(index), "Lv %d to %d" % [spell.level, spell.level + 1])
+		hud.add_option(spell.data.name, change, spell.data.color, _apply_offer.bind(index), "Lv %d to %d" % [spell.level, spell.level + 1])
 	hud.show_stats(spellbook.spells, level, health)
 
-func _apply_upgrade(choice: int) -> void:
-	if menu != Menu.LEVEL_UP or not (choice >= 0 and choice < pending_upgrades.size()):
+func _roll_offers(new_spells: Array[int], upgrades: Array[Dictionary]) -> void:
+	new_spells.shuffle()
+	upgrades.shuffle()
+	# Keep a new spell available while there's room and fill the other cards with stat upgrades.
+	var new_count := mini(new_spells.size(), maxi(1, 3 - upgrades.size()))
+	pending_offers.clear()
+	for index in new_count:
+		pending_offers.append({"weapon": new_spells[index]})
+	pending_offers.append_array(upgrades.slice(0, 3 - new_count))
+
+func _apply_offer(choice: int) -> void:
+	if menu != Menu.LEVEL_UP or not (choice >= 0 and choice < pending_offers.size()):
 		return
-	spellbook.apply_upgrade(pending_upgrades[choice])
-	pending_upgrades.clear()
+	var offer := pending_offers[choice]
+	if offer.has("weapon"):
+		spellbook.equip(offer.weapon)
+	else:
+		spellbook.apply_upgrade(offer)
+	pending_offers.clear()
 	health = minf(Rules.PLAYER_MAX_HEALTH, health + Rules.CAMPAIGN_LEVEL_HEAL)
 	hud.set_weapons(spellbook.spells)
 	_close_menu()
@@ -565,7 +567,7 @@ func _show_pause() -> void:
 		hud.show_stats(spellbook.spells, level, health)
 
 func _confirm_reset(error := "") -> void:
-	var description := "This clears your crystals, spells, loadout,\nand arena unlocks. It cannot be undone."
+	var description := "This clears your crystals, spell purchases,\nand arena unlocks. It cannot be undone."
 	if not error.is_empty():
 		description += "\n\n" + error
 	_open_menu(Menu.RESET, "Start over?", description)
@@ -576,8 +578,7 @@ func _reset_progress() -> void:
 	if menu != Menu.RESET or arena >= 0:
 		return
 	var fresh_save := ConfigFile.new()
-	# Writing the starter loadout also persists the reset in Web storage.
-	fresh_save.set_value("loadout", "equipped", [Rules.WEAPONS[0].id])
+	fresh_save.set_value("arenas", "open", 1)
 	var result := fresh_save.save(progress_path)
 	if result != OK:
 		_confirm_reset("Couldn't reset your save. Try again or cancel.")
@@ -585,7 +586,6 @@ func _reset_progress() -> void:
 		return
 	_load_progress()
 	_reset_run()
-	selected_spells.clear()
 	arena = ARMORY
 	remove_child(world)
 	world.queue_free()
@@ -628,21 +628,6 @@ func _load_progress() -> void:
 			var old_remaining: int = data.get_value("weapons", previous_name)
 			saved_cost = 0 if old_remaining <= 0 else cost - (old_cost - old_remaining)
 		costs_remaining.append(clampi(int(data.get_value("spells", weapon.id, saved_cost)), 0, cost))
-	var saved = data.get_value("loadout", "equipped", [])
-	var legacy := int(data.get_value("weapons", "equipped", 0))
-	if not data.has_section_key("loadout", "equipped") and legacy in range(4):
-		saved = [["zap", "fireball", "arcane_bolt", "frost_bolt"][legacy]]
-	equipped.clear()
-	if saved is Array:
-		for spell_id in saved:
-			for index in Rules.WEAPONS.size():
-				if Rules.WEAPONS[index].id == spell_id and costs_remaining[index] == 0 and index not in equipped:
-					equipped.append(index)
-					break
-			if equipped.size() >= Rules.MAX_WEAPONS:
-				break
-	if equipped.is_empty():
-		equipped.append(0)
 
 func _save_progress() -> void:
 	var data := ConfigFile.new()
@@ -651,10 +636,6 @@ func _save_progress() -> void:
 	data.set_value("arenas", "open", open_arenas)
 	for index in costs_remaining.size():
 		data.set_value("spells", Rules.WEAPONS[index].id, costs_remaining[index])
-	var spell_ids: Array[String] = []
-	for index in equipped:
-		spell_ids.append(Rules.WEAPONS[index].id)
-	data.set_value("loadout", "equipped", spell_ids)
 	var result := data.save(progress_path)
 	if result != OK:
 		push_warning("Could not save spell shop progress: %s" % error_string(result))

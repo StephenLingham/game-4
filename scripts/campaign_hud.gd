@@ -28,7 +28,6 @@ var panels: BoxContainer
 var card: PanelContainer
 var dialog: VBoxContainer
 var menu_options: Control
-var loadout_grid: GridContainer
 var stats_panel: PanelContainer
 var actions: Array[Button] = []
 
@@ -59,13 +58,13 @@ func _ready() -> void:
 	level_text = _label(bars, "", 15, PAPER)
 	experience = _bar(bars, GOLD)
 	weapon_panel = _corner_panel(Control.PRESET_BOTTOM_RIGHT, Vector2(-314, -126), Vector2(292, 82))
-	var loadout := GridContainer.new()
-	loadout.columns = 2
-	loadout.add_theme_constant_override("h_separation", 10)
-	loadout.add_theme_constant_override("v_separation", 3)
-	weapon_panel.add_child(loadout)
+	var slots := GridContainer.new()
+	slots.columns = 2
+	slots.add_theme_constant_override("h_separation", 10)
+	slots.add_theme_constant_override("v_separation", 3)
+	weapon_panel.add_child(slots)
 	for index in Rules.MAX_WEAPONS:
-		weapon_slots.append(_label(loadout, "", 14, PAPER))
+		weapon_slots.append(_label(slots, "", 14, PAPER))
 
 	status_panel = _corner_panel(Control.PRESET_CENTER_BOTTOM, Vector2(-265, -103), Vector2(530, 43))
 	status = _label(status_panel, "", 17, PAPER)
@@ -118,11 +117,9 @@ func _ready() -> void:
 func _fit_menu() -> void:
 	var width := get_viewport().get_visible_rect().size.x
 	panels.vertical = width < 895.0
-	card.custom_minimum_size.x = minf(665.0 if is_instance_valid(loadout_grid) else 530.0, width - 28.0)
+	card.custom_minimum_size.x = minf(530.0, width - 28.0)
 	if is_instance_valid(stats_panel):
 		stats_panel.custom_minimum_size.x = card.custom_minimum_size.x if panels.vertical else 324.0
-	if is_instance_valid(loadout_grid):
-		loadout_grid.columns = 2 if width >= 660.0 else 1
 
 func set_location(title: String, in_arena: bool, color: Color) -> void:
 	area_title.text = title
@@ -156,7 +153,7 @@ func set_weapons(spells: Array[Dictionary]) -> void:
 
 func set_controls(in_arena: bool) -> void:
 	var look := "Mouse / Left and Right to look" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to look / Left and Right to turn"
-	var hint := "WASD Move   ·   %s   ·   L Spells   ·   Esc Pause" % look
+	var hint := "WASD Move   ·   %s   ·   Esc Pause" % look
 	if in_arena:
 		hint = "WASD Move   ·   %s   ·   Space Jump   ·   E Dash   ·   P Pause" % look
 	if controls.text != hint:
@@ -184,7 +181,6 @@ func open_menu(title: String, description: String) -> void:
 		stats_panel.queue_free()
 		stats_panel = null
 	_clear_children(dialog)
-	loadout_grid = null
 	actions.clear()
 	_label(dialog, title, 31, GOLD)
 	var intro := _label(dialog, description, 16, SECONDARY)
@@ -194,34 +190,6 @@ func open_menu(title: String, description: String) -> void:
 	_fit_menu()
 	overlay.show()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-func show_loadout(unlocked: Array[int], equipped: Array[int], toggle: Callable, apply: Callable, cancel: Callable) -> void:
-	var focused_index := actions.find(get_viewport().gui_get_focus_owner())
-	_clear_children(menu_options)
-	actions.clear()
-	var grid := GridContainer.new()
-	loadout_grid = grid
-	menu_options.add_child(grid)
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 5)
-	for index in unlocked:
-		var spell: Dictionary = Rules.WEAPONS[index]
-		var selected := index in equipped
-		var button := _option(grid, spell.name, spell.description, spell.color, toggle.bind(index), "Equipped" if selected else "", true)
-		button.disabled = not selected and equipped.size() >= Rules.MAX_WEAPONS
-		button.set_pressed_no_signal(selected)
-	_label(menu_options, "%d / %d equipped" % [equipped.size(), Rules.MAX_WEAPONS], 15, GOLD)
-	var footer := HBoxContainer.new()
-	menu_options.add_child(footer)
-	var done := _option(footer, "Equip spells", "", GOLD, apply)
-	done.disabled = equipped.is_empty()
-	_option(footer, "Cancel", "", SECONDARY, cancel)
-	_fit_menu()
-	if focused_index >= 0 and focused_index < actions.size() and not actions[focused_index].disabled:
-		actions[focused_index].grab_focus()
-	elif not done.disabled:
-		done.grab_focus()
 
 func show_stats(spells: Array[Dictionary], player_level: int, hp: float) -> void:
 	stats_panel = PanelContainer.new()
@@ -260,11 +228,10 @@ func add_option(title: String, description: String, color: Color, action: Callab
 	if actions.size() == 1:
 		button.grab_focus()
 
-func _option(parent: Control, title: String, description: String, color: Color, action: Callable, badge := "", toggle := false) -> Button:
+func _option(parent: Control, title: String, description: String, color: Color, action: Callable, badge := "") -> Button:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(0, 52 if description.is_empty() else 72)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.toggle_mode = toggle
 	button.add_theme_stylebox_override("normal", _style(Color("383058"), Color("685781")))
 	button.add_theme_stylebox_override("hover", _style(Color("51416f"), color))
 	button.add_theme_stylebox_override("pressed", _style(Color("594379"), color))

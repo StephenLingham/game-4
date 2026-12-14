@@ -21,14 +21,25 @@ func _ready() -> void:
 	add_child(vfx)
 
 func loadout(indices: Array[int]) -> void:
+	_clear_spell_visuals()
 	spells.clear()
 	for index in indices:
-		var spell: Dictionary = Rules.WEAPONS[index]
-		var stats := {}
-		for stat in spell.stats:
-			stats[stat] = spell.stats[stat][0]
-		spells.append({"data": spell, "stats": stats, "level": 1, "clock": 0.0, "charge_checked": false})
-	_refresh_visuals()
+		equip(index)
+
+func has_spell(index: int) -> bool:
+	var id: String = Rules.WEAPONS[index].id
+	return spells.any(func(spell: Dictionary) -> bool: return spell.data.id == id)
+
+func equip(index: int) -> void:
+	if spells.size() >= Rules.MAX_WEAPONS or has_spell(index):
+		return
+	var spell: Dictionary = Rules.WEAPONS[index]
+	var stats := {}
+	for stat in spell.stats:
+		stats[stat] = spell.stats[stat][0]
+	var entry := {"data": spell, "stats": stats, "level": 1, "clock": 0.0, "charge_checked": false}
+	spells.append(entry)
+	_add_spell_visual(entry)
 
 func next_stat(spell: Dictionary, stat: String) -> float:
 	var value: float = spell.stats[stat] + spell.data.stats[stat][1]
@@ -183,22 +194,27 @@ func _spin_orbs(spell: Dictionary, enemies: Array[Node], delta: float) -> void:
 				next_orb_hit[enemy.get_instance_id()] = orbit_time + 0.30
 
 func _refresh_visuals() -> void:
+	_clear_spell_visuals()
+	for spell in spells:
+		_add_spell_visual(spell)
+
+func _clear_spell_visuals() -> void:
 	for orb in orbs:
 		orb.queue_free()
 	orbs.clear()
 	if is_instance_valid(field):
 		field.queue_free()
 		field = null
-	for spell in spells:
-		if spell.data.id == "spinning_orbs":
-			for index in int(spell.stats.orbs):
-				var orb := Visual.new()
-				orb.position = to_local(player.global_position)
-				add_child(orb)
-				orb.build(spell.data.id, spell.data.color, 0.0)
-				orbs.append(orb)
-		elif spell.data.id == "arcane_field":
-			field = Visual.new()
-			field.position = Vector3(player.position.x, 0.04, player.position.z)
-			add_child(field)
-			field.build(spell.data.id, spell.data.color, spell.stats.size)
+func _add_spell_visual(spell: Dictionary) -> void:
+	if spell.data.id == "spinning_orbs":
+		for index in int(spell.stats.orbs):
+			var orb := Visual.new()
+			orb.position = to_local(player.global_position)
+			add_child(orb)
+			orb.build(spell.data.id, spell.data.color, 0.0)
+			orbs.append(orb)
+	elif spell.data.id == "arcane_field":
+		field = Visual.new()
+		field.position = Vector3(player.position.x, 0.04, player.position.z)
+		add_child(field)
+		field.build(spell.data.id, spell.data.color, spell.stats.size)

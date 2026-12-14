@@ -40,13 +40,12 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene = game
 	await physics_frame
-	var loadouts := [[0, 1] if bought else [0], [0, 1, 2, 4], [1, 2, 3, 7], [6, 7, 8, 9] if bought else [1, 3, 5, 9]]
-	for index in loadouts[stage]:
+	var unlocked_pools := [[0, 1] if bought else [0], [0, 1, 2, 4], [1, 2, 3, 7], [6, 7, 8, 9] if bought else [1, 3, 5, 9]]
+	for index in unlocked_pools[stage]:
 		game.costs_remaining[index] = 0
-	game.equipped.assign(loadouts[stage])
 	game.player.position = Region.arena_center(stage) + Vector3.UP * 0.04
 	await _frames(3)
-	print("Arena %d / seed %d / %s" % [stage + 1, random_seed, mode])
+	print("Arena %d / seed %d / %s / %s" % [stage + 1, random_seed, mode, game.spellbook.spells[0].data.name])
 	for tick in 60 * (int(Rules.CAMPAIGN_DURATION) + 5):
 		if game.menu == Campaign.Menu.RESULTS or game.visit == null:
 			break
@@ -75,8 +74,11 @@ func _run() -> void:
 func _choose_upgrade() -> void:
 	var index := 0
 	var best := -INF
-	for option in game.pending_upgrades.size():
-		var offer := game.pending_upgrades[option]
+	for option in game.pending_offers.size():
+		var offer := game.pending_offers[option]
+		if offer.has("weapon"):
+			game.hud.choose_option(option)
+			return
 		var priority := float(pick_order.size() - pick_order.find(offer.stat))
 		if offer.stat == "damage":
 			priority += 1.35 / (1.0 + 0.13 * float(offer.spell.stats.damage))
