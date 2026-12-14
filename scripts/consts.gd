@@ -38,9 +38,9 @@ const WEAPONS := [
 ]
 const ARENAS := [
 	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "health": 46.0, "boss_health": 2040.0, "wave_bonus": 0, "cap_bonus": 0, "speed": 4.5, "contact": 9.0, "ground": Color("8ac6a0"), "stone": Color("e0d8a9"), "accent": Color("a7ef64"), "sky": Color("71cfc5")},
-	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "health": 82.0, "boss_health": 2560.0, "wave_bonus": 1, "cap_bonus": 4, "speed": 5.0, "contact": 12.0, "ground": Color("92ccde"), "stone": Color("d7e4ed"), "accent": Color("80e4ff"), "sky": Color("73bbef")},
-	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 2, "health": 112.0, "boss_health": 3680.0, "wave_bonus": 2, "cap_bonus": 8, "speed": 5.3, "contact": 13.0, "ground": Color("bba8db"), "stone": Color("e8d7e8"), "accent": Color("e1afff"), "sky": Color("a9a4ec")},
-	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 140.0, "boss_health": 4890.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
+	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "health": 82.0, "boss_health": 2600.0, "wave_bonus": 1, "cap_bonus": 4, "speed": 5.0, "contact": 12.0, "ground": Color("92ccde"), "stone": Color("d7e4ed"), "accent": Color("80e4ff"), "sky": Color("73bbef")},
+	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 2, "health": 112.0, "boss_health": 3560.0, "wave_bonus": 2, "cap_bonus": 8, "speed": 5.3, "contact": 13.0, "ground": Color("bba8db"), "stone": Color("e8d7e8"), "accent": Color("e1afff"), "sky": Color("a9a4ec")},
+	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 140.0, "boss_health": 5100.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
 ]
 const CAMPAIGN_ARENA_HALF := 33.0
 const CAMPAIGN_DURATION := 120.0
@@ -51,23 +51,41 @@ const CAMPAIGN_FINALE_WAVE_BONUS := 3
 const CAMPAIGN_FINALE_CAP_BONUS := 8
 const CAMPAIGN_FINALE_INTERVAL_SCALE := 0.72
 const CAMPAIGN_FINALE_RUNNERS := 3
-const CAMPAIGN_GUARDIAN_SLAM_INTERVAL := 3.6
-const CAMPAIGN_GUARDIAN_SLAM_WINDUP := 1.15
-const CAMPAIGN_GUARDIAN_SLAM_RADIUS := 4.4
-const CAMPAIGN_GUARDIAN_SLAM_DAMAGE_BONUS := 10.0
-const CAMPAIGN_SENTINEL_SLAM_RADIUS := 10.2
-const CAMPAIGN_SENTINEL_SLAM_WINDUP := 0.95
-const CAMPAIGN_SENTINEL_SLAM_RECOVERY := 1.40
-const CAMPAIGN_SENTINEL_SLAM_DAMAGE := 30.0
+const CAMPAIGN_GUARDIAN_FIRST_SLAM := 3.6
+const CAMPAIGN_GUARDIAN_SPAWN_FRACTIONS := [1.0, 1.0, 0.73, 1.0]
+const CAMPAIGN_GUARDIAN_SLAMS := [
+	{"radius": 10.2, "windup": 0.95, "recovery": 1.40, "damage": 30.0},
+	{"radius": 10.6, "windup": 0.95, "recovery": 1.37, "damage": 31.0},
+	{"radius": 11.0, "windup": 0.90, "recovery": 1.31, "damage": 33.0},
+	{"radius": 11.7, "windup": 0.86, "recovery": 1.22, "damage": 36.0},
+]
 const CAMPAIGN_WAVES := [4, 5, 6, 7, 8]
 const CAMPAIGN_WAVE_INTERVALS := [4.8, 4.15, 3.6, 3.05, 2.55]
 const CAMPAIGN_WAVE_CAPS := [15, 23, 32, 42, 56]
 const CAMPAIGN_VERDANT_CAPS := [15, 23, 28, 40, 47]
-const CAMPAIGN_HEALTH_SCALE := [1.0, 1.36, 1.78, 2.35, 2.95]
-const CAMPAIGN_VERDANT_HEALTH_SCALE := [1.0, 1.26, 1.65, 4.3, 6.0]
-const CAMPAIGN_VERDANT_FINALE := [
-	{"count": 14, "interval": 1.55, "cap": 55, "runners": 6, "runner_speed": 10.7, "contact": 13.0, "runner_contact": 17.0},
-	{"count": 18, "interval": 1.20, "cap": 69, "runners": 8, "runner_speed": 11.2, "contact": 14.0, "runner_contact": 19.0},
+const CAMPAIGN_HEALTH_SCALE := [
+	[1.0, 1.26, 1.65, 4.30, 6.00],
+	[1.0, 1.36, 1.78, 2.65, 3.45],
+	[1.0, 1.36, 1.78, 2.65, 3.45],
+	[1.0, 1.36, 1.78, 2.85, 3.55],
+]
+const CAMPAIGN_FINALES := [
+	[
+		{"count": 14, "interval": 1.55, "cap": 55, "runners": 6, "runner_speed": 10.7, "contact": 13.0, "runner_contact": 17.0},
+		{"count": 18, "interval": 1.20, "cap": 69, "runners": 8, "runner_speed": 11.2, "contact": 14.0, "runner_contact": 19.0},
+	],
+	[
+		{"count": 15, "interval": 1.52, "cap": 60, "runners": 6, "runner_speed": 10.85, "contact": 14.0, "runner_contact": 18.0},
+		{"count": 19, "interval": 1.17, "cap": 74, "runners": 8, "runner_speed": 11.35, "contact": 15.0, "runner_contact": 20.0},
+	],
+	[
+		{"count": 16, "interval": 1.49, "cap": 65, "runners": 7, "runner_speed": 11.0, "contact": 15.0, "runner_contact": 19.0},
+		{"count": 20, "interval": 1.14, "cap": 79, "runners": 9, "runner_speed": 11.5, "contact": 16.0, "runner_contact": 21.0},
+	],
+	[
+		{"count": 17, "interval": 1.46, "cap": 70, "runners": 8, "runner_speed": 11.15, "contact": 16.0, "runner_contact": 20.0},
+		{"count": 21, "interval": 1.11, "cap": 84, "runners": 10, "runner_speed": 11.65, "contact": 17.0, "runner_contact": 22.0},
+	],
 ]
 const CAMPAIGN_SPEED_STEP := 0.30
 const CAMPAIGN_RUNNER_CHANCE := [0.0, 0.12, 0.22, 0.30, 0.44]

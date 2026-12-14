@@ -11,6 +11,8 @@ var random_seed := 1337
 var capture := false
 var bought := false
 var green_unlocks := -1
+var unlocked_ids := PackedStringArray()
+var starter_id := ""
 var lowest := 100.0
 var peak := 0
 var next_report := 30
@@ -29,6 +31,10 @@ func _initialize() -> void:
 			bought = true
 		elif arg.begins_with("--green-unlocks="):
 			green_unlocks = clampi(int(arg.get_slice("=", 1)), 0, 3)
+		elif arg.begins_with("--unlocked="):
+			unlocked_ids = arg.get_slice("=", 1).split(",", false)
+		elif arg.begins_with("--starter="):
+			starter_id = arg.get_slice("=", 1)
 		elif arg == "--capture":
 			capture = true
 	_run.call_deferred()
@@ -46,10 +52,23 @@ func _run() -> void:
 	var unlocked_pools := [[0, 1] if bought else [0], [0, 1, 2, 4], [1, 2, 3, 7], [6, 7, 8, 9] if bought else [1, 3, 5, 9]]
 	if green_unlocks >= 0:
 		unlocked_pools[0] = [0, 1, 2, 4].slice(0, green_unlocks + 1)
-	for index in unlocked_pools[stage]:
-		game.costs_remaining[index] = 0
+	var starter := -1
+	for index in Rules.WEAPONS.size():
+		if (index in unlocked_pools[stage] if unlocked_ids.is_empty() else Rules.WEAPONS[index].id in unlocked_ids):
+			game.costs_remaining[index] = 0
+		if Rules.WEAPONS[index].id == starter_id and game.costs_remaining[index] == 0:
+			starter = index
+	if not starter_id.is_empty() and starter < 0:
+		push_error("Pilot starter must be unlocked")
+		DirAccess.remove_absolute(game.progress_path)
+		quit(1)
+		return
 	game.player.position = Region.arena_center(stage) + Vector3.UP * 0.04
 	await _frames(3)
+	if starter >= 0:
+		game.spellbook.loadout([starter])
+		game.player.set_weapon_color(Rules.WEAPONS[starter].color)
+		game.hud.set_weapons(game.spellbook.spells)
 	print("Arena %d / seed %d / %s / %s" % [stage + 1, random_seed, mode, game.spellbook.spells[0].data.name])
 	for tick in 60 * (int(Rules.CAMPAIGN_DURATION) + 5):
 		if game.menu == Campaign.Menu.RESULTS or game.visit == null:

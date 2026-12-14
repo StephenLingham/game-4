@@ -331,7 +331,7 @@ func _test_timing_and_crystals() -> void:
 	game.elapsed = Rules.CAMPAIGN_FINALE_TIME - 0.03
 	await _frames(5)
 	var runners := 0
-	var pressure: Dictionary = Rules.CAMPAIGN_VERDANT_FINALE[0]
+	var pressure: Dictionary = Rules.CAMPAIGN_FINALES[0][0]
 	for enemy in get_nodes_in_group("enemies"):
 		if enemy.campaign_runner:
 			runners += 1
@@ -390,11 +390,38 @@ func _test_timing_and_crystals() -> void:
 		await _enter_arena(stage)
 		if game.visit == null:
 			return
+		game.spellbook.loadout([0])
+		game.spellbook.spells[0].clock = 1000.0
 		game.wave_clock = 1000.0
 		game.xp_goal = 1000
 		var balance := game.balances.duplicate()
-		var old_boss := game._spawn_enemy(game.player.position + Vector3.FORWARD * 2.0, 0.0, true)
-		old_boss.take_damage(old_boss.health)
+		game.elapsed = Rules.CAMPAIGN_FINALE_TIME - 0.03
+		await _frames(5)
+		var guardian: Enemy = get_first_node_in_group("bosses")
+		var surge: Dictionary = Rules.CAMPAIGN_FINALES[stage][0]
+		var runner_count := 0
+		for enemy: Enemy in get_nodes_in_group("enemies"):
+			if enemy.campaign_runner:
+				runner_count += 1
+				_expect(is_equal_approx(enemy.move_speed, surge.runner_speed), "arena %d applies its finale runner speed" % stage)
+		_expect(is_instance_valid(guardian) and runner_count >= surge.runners, "arena %d starts its own guardian rally" % stage)
+		if not is_instance_valid(guardian):
+			return
+		game.slam_clock = 0.0
+		await _frames(3)
+		var slam: Dictionary = Rules.CAMPAIGN_GUARDIAN_SLAMS[stage]
+		_expect(game.slam_warning != null and is_equal_approx(game.guardian_slam_radius(), slam.radius),
+			"arena %d uses its own guardian telegraph radius" % stage)
+		if stage == Rules.ARENAS.size() - 1:
+			await _snapshot("cinder_finale")
+		game.slam_clock = 0.0
+		await _frames(3)
+		_expect(game.health <= Rules.PLAYER_MAX_HEALTH - slam.damage + 1.0, "arena %d uses its own slam damage" % stage)
+		game.slam_clock = 0.0
+		await _frames(3)
+		guardian.global_position = game.player.global_position + Vector3.FORWARD * 2.0
+		guardian.take_damage(guardian.health)
+		_expect(game.slam_warning == null, "defeating the guardian cancels its pending slam")
 		await _frames(34)
 		balance[stage] += ceili(game.crystal_budget * Rules.CAMPAIGN_GUARDIAN_CRYSTAL_SHARE)
 		_expect(game.balances == balance, "arena %d's real pickup only awards its own color" % stage)
@@ -402,6 +429,7 @@ func _test_timing_and_crystals() -> void:
 		_expect(game.crystals_dropped == game.crystal_budget, "guardian and enemy drops share the same budget")
 		game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
 		await _frames(82)
+		_expect(game.won and game.menu == Campaign.Menu.RESULTS, "surviving arena %d with one spell still counts as a clear" % stage)
 		game._continue_after_results()
 		await _frames(4)
 	await _enter_arena(3)

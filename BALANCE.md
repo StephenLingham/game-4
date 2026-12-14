@@ -8,19 +8,16 @@ The crystal budget is the full price of the cheapest spell still locked for that
 
 Regular enemies drop 12 XP and guardians drop 72 XP. Level 2 takes 24 XP, with later levels costing 2 more each up to 54 XP. Recruiting three spells and ranking all four to 10 takes 39 choices and 1,866 XP, equivalent to 156 regular kills with full pickup collection. The level-up shop offers at least one new spell while a slot and an eligible spell are available, alongside stat upgrades when available. Either choice restores 4 HP. Once the shop has no eligible cards, 84 XP restores 6 HP. Zap gains 23 damage per damage upgrade. Critical hits deal double damage.
 
-| Phase starts | Wave size in Verdant | Seconds between waves | Verdant population cap | Other arenas' base cap | Regular enemy HP multiplier outside Verdant |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 0:00 | 4 | 4.80 | 15 | 15 | 1.00× |
-| 0:30 | 5 | 4.15 | 23 | 23 | 1.36× |
-| 1:00 | 6 | 3.60 | 28 | 32 | 1.78× |
-| 1:30 | 14 | 1.55 | 55 | 50 | 2.35× |
-| 1:45 | 18 | 1.20 | 69 | 64 | 2.95× |
+Before the finale, the base wave sizes are 4, 5 and 6 at 0:00, 0:30 and 1:00, with intervals of 4.80, 4.15 and 3.60 seconds. Azure, Amethyst and Cinder add 1, 2 and 3 enemies to each wave and 4, 8 and 12 to the population cap. Regular enemies start at 4.5–5.6 m/s by arena and gain 0.30 m/s per phase on spawn. Standard runners move 2.4 m/s faster with 76% of regular health.
 
-Azure, Amethyst and Cinder add 1, 2 and 3 enemies per wave and 4, 8 and 12 to the population cap. Regular enemies start at 4.5–5.6 m/s by arena and gain 0.30 m/s per phase on spawn. Standard runners move 2.4 m/s faster with 76% of regular health. Regeneration falls from 0.85 to 0.20 HP/s over the run.
+| Arena | Wave size at 1:30 / 1:45 | Wave interval (s) | Living cap | Runner speed (m/s) | Guardian HP | Slam radius (m) / damage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Verdant | 14 / 18 | 1.55 / 1.20 | 55 / 69 | 10.70 / 11.20 | 2,040 | 10.2 / 30 |
+| Azure | 15 / 19 | 1.52 / 1.17 | 60 / 74 | 10.85 / 11.35 | 2,600 | 10.6 / 31 |
+| Amethyst | 16 / 20 | 1.49 / 1.14 | 65 / 79 | 11.00 / 11.50 | 3,560 | 11.0 / 33 |
+| Cinder | 17 / 21 | 1.46 / 1.11 | 70 / 84 | 11.15 / 11.65 | 5,100 | 11.7 / 36 |
 
-While the Moss Sentinel lives, Verdant's surges include at least six runners per full wave, increasing to eight at 1:45. They move at 10.7–11.2 m/s and deal 17–19 contact damage. The Sentinel marks a 10.2 m radius before slamming for 30 damage, with a 0.95-second warning and 1.4 seconds of recovery. Defeating it ends the slams, slows the runners, and reduces reinforcement waves to 10 and 11 enemies with caps of 40 and 47. Verdant's regular enemy health reaches 4.3× at 1:30 and 6.0× at 1:45.
-
-The first surge in other arenas spawns immediately with at least three runners and can briefly exceed the population cap. Reinforcements then arrive 28% sooner per wave than the base intervals. Those guardians mark a 4.4 m radius with a 1.15-second warning and slam for the arena's regular contact damage plus 10 HP.
+The finale values above apply until the guardian falls. Its defeat stops the slams, breaks the runners' speed and damage boost, and slows reinforcements. Regular enemy HP continues to rise during the finale. The 1:30 and 1:45 multipliers are 4.30× and 6.00× in Verdant, 2.65× and 3.45× in Azure and Amethyst, and 2.85× and 3.55× in Cinder. The Amethyst Regent emerges closer to the player than the surrounding packs so there is an opening to engage it.
 
 The automated pilots use the production combat, movement, pickups and spell shop. They prefer adding spells on level-up. The cautious pilot checks escape routes near enemies.
 
@@ -29,9 +26,13 @@ The automated pilots use the production combat, movement, pickups and spell shop
 | Verdant, Zap only | 1337 | Defeated at 1:46.30 | 12 | 10 |
 | Verdant, Fireball unlocked | 1337 | Defeated at 1:43.95 | 24 | 10, 10 |
 | Verdant, Fireball and Arcane Missile unlocked | 1337 | Clear | 34 | 10, 10, 10 |
-| Cinder, four spells | 18 | Clear | 30 | 10, 10, 10, 10 |
+| Azure, Zap / Fireball / Frost Bolt / Ice Shard | 73 | Clear | 30 | 10, 10, 10, 10 |
+| Amethyst, Zap / Fireball / Ice Shard / Arcane Bolt | 27 | Clear | 16 | 10, 10, 10, 10 |
+| Cinder, Zap / Fire Blast / Tornado / Arcane Field | 18 | Clear | 30 | 10, 10, 10, 10 |
 
 Across six matched Verdant seeds (11, 27, 42, 73, 789 and 1337), the two-spell build died in the final wave five times. It defeated the Sentinel and cleared on seed 789. The three-spell build cleared five times and fell to the Sentinel on seed 27.
+
+On seed 1337, the same four green spells starting with Fireball cleared Verdant and fell during the finales in Azure, Amethyst and Cinder. The stronger example builds above cleared Azure with 89 HP, Amethyst with 23.6 HP, and Cinder with 8.9 HP. Build and seed affect the result. Any build that survives the timer earns the clear.
 
 The campaign test covers walking between rooms, leaving an arena early, gate unlocks, the final wave, colored drops, spell purchases, random starters, the four-slot spell shop, level cap, old saves and all ten spells. The campaign test and current pilot can be run with the following commands.
 
@@ -39,7 +40,7 @@ The campaign test covers walking between rooms, leaving an arena early, gate unl
 godot --headless --path . --fixed-fps 60 --script tests/campaign_test.gd
 godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious --green-unlocks=1
 godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious --green-unlocks=2
-godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=4 --seed=18 --pilot=cautious --bought
+godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=4 --seed=18 --pilot=cautious '--unlocked=zap,fire_blast,tornado,arcane_field'
 ```
 
 ## Previous survival mode

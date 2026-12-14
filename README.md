@@ -8,7 +8,7 @@ Follow the aisle from the **Spell Shop** into the **Arena Grounds**, with two ar
 
 You can leave through the same arch at any time and keep the crystals you've collected. Build toward three spells to weather Verdant Ruins' final wave. Earn green crystals on early visits to unlock Fireball and Arcane Missile. Surviving **2:00** opens the next arena and pulls in every crystal still on the ground.
 
-The final wave begins at **1:30** with more enemies, fast runners and a guardian that marks the ground before each slam. In Verdant Ruins, the Moss Sentinel rallies faster runners until you defeat it. Save a dash for its slam. Regular enemies and the guardian draw from the same crystal budget, sized to the cheapest spell still locked for that arena's color. A clear pays any unearned part of the budget.
+The final wave begins at **1:30**. Each arena brings denser waves, faster runners, and wider guardian slams than the one before it. Defeating the guardian slows the runners and reinforcements. Save a dash for its slam. Regular enemies and the guardian draw from the same crystal budget, sized to the cheapest spell still locked for that arena's color. A clear pays any unearned part of the budget.
 
 Zap is the only spell unlocked on a fresh save. Stand on a spell tile in the **Spell Shop** to spend the matching crystals and unlock it for future visits. Crystal balances, partial payments, and unlocks save automatically. To start over, press **Esc** in the shop or grounds and choose **Reset all progress**.
 
