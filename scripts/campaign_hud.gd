@@ -30,6 +30,7 @@ var dialog: VBoxContainer
 var menu_options: Control
 var stats_panel: PanelContainer
 var actions: Array[Button] = []
+var shop_reroll: Button
 var upgrade_menu := false
 
 func _ready() -> void:
@@ -173,6 +174,7 @@ func open_menu(title: String, description: String, opaque := false, upgrades := 
 		stats_panel = null
 	_clear_children(dialog)
 	actions.clear()
+	shop_reroll = null
 	_label(dialog, title, 31, Color.WHITE if upgrade_menu else GOLD)
 	var intro := _label(dialog, description, 16, Color.WHITE if upgrade_menu else SECONDARY)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -215,12 +217,42 @@ func _stat_count(spells: Array[Dictionary]) -> int:
 		count += spell.stats.size()
 	return count
 
-func add_option(title: String, description: String, color: Color, action: Callable, badge := "", rarity_color := Color.TRANSPARENT) -> void:
-	var button := _option(menu_options, title, description, color, action, badge, rarity_color)
+func clear_options() -> void:
+	_clear_children(menu_options)
+	actions.clear()
+
+func add_shop_controls(reroll: Callable, skip: Callable) -> void:
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	dialog.add_child(footer)
+	shop_reroll = _shop_button(footer, "Reroll (1)", reroll)
+	_shop_button(footer, "Skip", skip)
+
+func mark_reroll_used() -> void:
+	shop_reroll.disabled = true
+	shop_reroll.text = "Reroll used"
+
+func _shop_button(parent: Control, title: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = title
+	button.custom_minimum_size.y = 38
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_color_override("font_color", Color.WHITE)
+	button.add_theme_stylebox_override("normal", _style(Color("312949"), BORDER, 10, 4))
+	button.add_theme_stylebox_override("hover", _style(Color("51416f"), BORDER, 10, 4))
+	button.add_theme_stylebox_override("pressed", _style(Color("594379"), BORDER, 10, 4))
+	button.add_theme_stylebox_override("disabled", _style(Color("2d2842"), Color("4b4264"), 10, 4))
+	button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, Color.WHITE, 0, 0))
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+func add_option(title: String, description: String, color: Color, action: Callable, badge := "", rarity_color := Color.TRANSPARENT, legendary := false) -> void:
+	var button := _option(menu_options, title, description, color, action, badge, rarity_color, legendary)
 	if actions.size() == 1:
 		button.grab_focus()
 
-func _option(parent: Control, title: String, description: String, color: Color, action: Callable, badge: String, rarity_color: Color) -> Button:
+func _option(parent: Control, title: String, description: String, color: Color, action: Callable, badge: String, rarity_color: Color, legendary: bool) -> Button:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(0, 52 if description.is_empty() else 72)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -239,6 +271,8 @@ func _option(parent: Control, title: String, description: String, color: Color, 
 	button.pressed.connect(action)
 	parent.add_child(button)
 	actions.append(button)
+	if legendary:
+		_add_legendary_glow(button, accent)
 
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -267,6 +301,25 @@ func _option(parent: Control, title: String, description: String, color: Color, 
 		var detail := _label(body, description, 14, accent if upgrade_menu else SECONDARY)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return button
+
+func _add_legendary_glow(button: Button, color: Color) -> void:
+	for state: StringName in [&"normal", &"hover", &"pressed"]:
+		var surface := button.get_theme_stylebox(state) as StyleBoxFlat
+		surface.bg_color = surface.bg_color.lerp(color, 0.09)
+		surface.shadow_color = Color(color, 0.28)
+		surface.shadow_size = 9
+	var pulse := Panel.new()
+	pulse.name = "LegendaryPulse"
+	pulse.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pulse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var halo := _style(Color.TRANSPARENT, Color(color, 0.55), 0, 0)
+	halo.shadow_color = Color(color, 0.22)
+	halo.shadow_size = 16
+	pulse.add_theme_stylebox_override("panel", halo)
+	button.add_child(pulse)
+	var animation := pulse.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	animation.tween_property(pulse, "modulate:a", 0.0, 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	animation.tween_callback(pulse.hide)
 
 func _gem_icon(parent: Control, color: Color, radius: float) -> void:
 	var slot := Control.new()

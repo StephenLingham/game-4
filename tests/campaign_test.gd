@@ -93,6 +93,9 @@ func _test_progression() -> void:
 	_expect(stats_labels.all(func(label: Label) -> bool: return label.get_theme_color("font_color") == Color.WHITE),
 		"the upgrade stats panel uses white text")
 	_expect(rarity_names == ["Legendary", "Common", "Rare"], "the three displayed upgrade cards roll separately")
+	var pulse := game.hud.actions[0].get_node_or_null("LegendaryPulse") as Panel
+	_expect(pulse != null and pulse.visible and pulse.modulate.a < 1.0, "the Legendary entrance animation runs while the arena is paused")
+	_expect(game.hud.actions[1].get_node_or_null("LegendaryPulse") == null, "other rarities do not show the Legendary animation")
 	await _snapshot("upgrade")
 	if capture:
 		var original_scale := root.content_scale_size
@@ -113,6 +116,7 @@ func _test_progression() -> void:
 	_expect(expected > game.spellbook.next_stat(offer.spell, offer.stat), "Legendary offers give a stronger boost")
 	_press_key(KEY_1)
 	_expect(offer.spell.stats[offer.stat] == expected and offer.spell.level == 2, "selection applies the displayed Legendary value and gains one rank")
+	await _test_shop_controls()
 	for index in range(8):
 		game._on_pickup("arena_xp", game.xp_goal)
 		await _frames(2)
@@ -133,6 +137,46 @@ func _test_progression() -> void:
 	await _walk("move_right", 190, func() -> bool: return game.player.position.x >= 0.0)
 	await _walk("move_back", 290, func() -> bool: return game.arena == Campaign.ARMORY)
 	_expect(game.arena == Campaign.ARMORY and absf(game.player.position.z + Rules.ARMORY_HALF) < 0.3, "the shop can be reached on foot through the same arch")
+
+func _test_shop_controls() -> void:
+	game.health = Rules.PLAYER_MAX_HEALTH - 25.0
+	game.rarity_rng.seed = 1
+	var next_goal := mini(game.xp_goal + Rules.CAMPAIGN_XP_LEVEL_STEP, Rules.CAMPAIGN_XP_LEVEL_CAP)
+	game._on_pickup("arena_xp", game.xp_goal + next_goal)
+	await _frames(3)
+	var reroll := game.hud.shop_reroll
+	var skip := reroll.get_parent().get_child(1) as Button
+	var stats_panel := game.hud.stats_panel
+	var starting_level := game.level
+	var starting_xp := game.xp
+	var starting_health := game.health
+	var starting_time := game.elapsed
+	var spell := game.spellbook.spells[0]
+	var starting_stats: Dictionary = spell.stats.duplicate()
+	var original_rarities := game.pending_offers.map(func(offer: Dictionary) -> String: return offer.rarity.name)
+	_expect(reroll.text == "Reroll (1)" and not reroll.disabled and skip.text == "Skip", "the shop offers one reroll and Skip")
+	_expect(game.hud.dialog.get_child(1).text == "1 / 4 equipped", "the shop header keeps the slot count without a choice prompt")
+	game.rarity_rng.seed = 167
+	reroll.pressed.emit()
+	var rerolled_offers := game.pending_offers.duplicate()
+	_expect(reroll.disabled and reroll.text == "Reroll used" and game.hud.stats_panel == stats_panel, "reroll is spent and refreshes only the offers")
+	var rerolled_rarities := rerolled_offers.map(func(offer: Dictionary) -> String: return offer.rarity.name)
+	_expect(rerolled_rarities == ["Legendary", "Common", "Rare"] and rerolled_rarities != original_rarities,
+		"reroll redraws rarities even when the same stats are the only eligible offers")
+	var pulse := game.hud.actions[0].get_node("LegendaryPulse") as Panel
+	reroll.pressed.emit()
+	await _frames(25)
+	_expect(not pulse.visible, "a rerolled Legendary card's entrance animation plays once")
+	_expect(paused and game.elapsed == starting_time and game.level == starting_level and game.xp == starting_xp and game.pending_offers == rerolled_offers,
+		"reroll keeps combat paused, spends no XP, and cannot be used twice")
+	skip.pressed.emit()
+	await _frames(3)
+	_expect(paused and game.menu == Campaign.Menu.LEVEL_UP and game.level == starting_level + 1 and not game.hud.shop_reroll.disabled,
+		"skipping opens the queued shop with its own reroll")
+	(game.hud.shop_reroll.get_parent().get_child(1) as Button).pressed.emit()
+	_expect(game.health < starting_health + 0.1 and spell.level == 2 and spell.stats == starting_stats, "reroll and Skip grant no healing or upgrades")
+	await _frames(3)
+	_expect(not paused and game.menu == Campaign.Menu.CLOSED and game.pending_offers.is_empty(), "skipping the last shop returns to combat")
 
 func _test_rarity_rules() -> void:
 	var weights := {}

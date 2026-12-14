@@ -47,6 +47,7 @@ var slam_clock := 0.0
 var slam_warning: Node3D
 var won := false
 var pending_offers: Array[Dictionary] = []
+var shop_can_reroll := false
 var rarity_rng := RandomNumberGenerator.new()
 
 var active_pad := -1
@@ -601,9 +602,7 @@ func _unlocked_spells() -> Array[int]:
 func _check_level_up() -> void:
 	if menu != Menu.CLOSED or visit == null or not player.alive:
 		return
-	var new_spells: Array[int] = []
-	if spellbook.spells.size() < Rules.MAX_WEAPONS:
-		new_spells = _unlocked_spells().filter(func(index: int) -> bool: return not spellbook.has_spell(index))
+	var new_spells := _available_new_spells()
 	var upgrades := spellbook.available_upgrades()
 	if new_spells.is_empty() and upgrades.is_empty():
 		xp_goal = Rules.CAMPAIGN_MAX_RANK_XP
@@ -617,14 +616,21 @@ func _check_level_up() -> void:
 	level += 1
 	xp_goal = mini(xp_goal + Rules.CAMPAIGN_XP_LEVEL_STEP, Rules.CAMPAIGN_XP_LEVEL_CAP)
 	_update_arena_hud()
-	var prompt := "Choose a new spell or an upgrade."
-	if new_spells.is_empty():
-		prompt = "Choose a spell upgrade."
-	elif upgrades.is_empty():
-		prompt = "Choose a new spell."
-	_open_menu(Menu.LEVEL_UP, "Spell Shop  ·  Level %d" % level, "%s  ·  %d / %d equipped" % [
-		prompt, spellbook.spells.size(), Rules.MAX_WEAPONS])
+	_open_menu(Menu.LEVEL_UP, "Spell Shop  ·  Level %d" % level, "%d / %d equipped" % [
+		spellbook.spells.size(), Rules.MAX_WEAPONS])
+	shop_can_reroll = true
 	_roll_offers(new_spells, upgrades)
+	_show_shop_offers()
+	hud.add_shop_controls(_reroll_shop, _skip_shop)
+	hud.show_stats(spellbook.spells, level, health)
+
+func _available_new_spells() -> Array[int]:
+	if spellbook.spells.size() >= Rules.MAX_WEAPONS:
+		return []
+	return _unlocked_spells().filter(func(index: int) -> bool: return not spellbook.has_spell(index))
+
+func _show_shop_offers() -> void:
+	hud.clear_options()
 	for index in pending_offers.size():
 		var offer := pending_offers[index]
 		if offer.has("weapon"):
@@ -636,12 +642,36 @@ func _check_level_up() -> void:
 		var change := "%s  %s to %s" % [Rules.SPELL_STAT_NAMES[stat], Spellbook.stat_text(stat, spell.stats[stat]), Spellbook.stat_text(stat, offer.value)]
 		var rarity: Dictionary = offer.rarity
 		var badge := "%s · Lv %d to %d" % [rarity.name, spell.level, spell.level + 1]
-		hud.add_option(spell.data.name, change, spell.data.color, _apply_offer.bind(index), badge, rarity.color)
-	hud.show_stats(spellbook.spells, level, health)
+		hud.add_option(spell.data.name, change, spell.data.color, _apply_offer.bind(index), badge, rarity.color, rarity.name == "Legendary")
+
+func _reroll_shop() -> void:
+	if menu != Menu.LEVEL_UP or not shop_can_reroll:
+		return
+	shop_can_reroll = false
+	hud.mark_reroll_used()
+	_roll_offers(_available_new_spells(), spellbook.available_upgrades())
+	_show_shop_offers()
+
+func _skip_shop() -> void:
+	if menu == Menu.LEVEL_UP:
+		_close_shop()
 
 func _roll_offers(new_spells: Array[int], upgrades: Array[Dictionary]) -> void:
 	new_spells.shuffle()
 	upgrades.shuffle()
+	if not pending_offers.is_empty():
+		# Prefer cards that were absent from the previous roll, within each offer type.
+		var previous_weapons := {}
+		var previous_stats := {}
+		for offer in pending_offers:
+			if offer.has("weapon"):
+				previous_weapons[offer.weapon] = true
+			else:
+				previous_stats[[offer.spell.data.id, offer.stat]] = true
+		new_spells = new_spells.filter(func(index: int) -> bool: return not previous_weapons.has(index)) \
+			+ new_spells.filter(func(index: int) -> bool: return previous_weapons.has(index))
+		upgrades = upgrades.filter(func(offer: Dictionary) -> bool: return not previous_stats.has([offer.spell.data.id, offer.stat])) \
+			+ upgrades.filter(func(offer: Dictionary) -> bool: return previous_stats.has([offer.spell.data.id, offer.stat]))
 	# Keep a new spell available while there's room and fill the other cards with stat upgrades.
 	var new_count := mini(new_spells.size(), maxi(1, 3 - upgrades.size()))
 	pending_offers.clear()
@@ -661,9 +691,13 @@ func _apply_offer(choice: int) -> void:
 		spellbook.equip(offer.weapon)
 	else:
 		spellbook.apply_upgrade(offer)
-	pending_offers.clear()
 	health = minf(Rules.PLAYER_MAX_HEALTH, health + Rules.CAMPAIGN_LEVEL_HEAL)
 	hud.set_weapons(spellbook.spells)
+	_close_shop()
+
+func _close_shop() -> void:
+	pending_offers.clear()
+	shop_can_reroll = false
 	_close_menu()
 	_check_level_up.call_deferred()
 
