@@ -37,7 +37,7 @@ const WEAPONS := [
 		"stats": {"damage": [24.0, 9.0], "crit": [0.08, 0.12], "rate": [1.6, 0.36], "size": [3.8, 0.72]}},
 ]
 const ARENAS := [
-	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "health": 46.0, "boss_health": 1440.0, "wave_bonus": 0, "cap_bonus": 0, "speed": 4.5, "contact": 9.0, "ground": Color("8ac6a0"), "stone": Color("e0d8a9"), "accent": Color("a7ef64"), "sky": Color("71cfc5")},
+	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "health": 46.0, "boss_health": 2040.0, "wave_bonus": 0, "cap_bonus": 0, "speed": 4.5, "contact": 9.0, "ground": Color("8ac6a0"), "stone": Color("e0d8a9"), "accent": Color("a7ef64"), "sky": Color("71cfc5")},
 	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "health": 82.0, "boss_health": 2560.0, "wave_bonus": 1, "cap_bonus": 4, "speed": 5.0, "contact": 12.0, "ground": Color("92ccde"), "stone": Color("d7e4ed"), "accent": Color("80e4ff"), "sky": Color("73bbef")},
 	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 2, "health": 112.0, "boss_health": 3680.0, "wave_bonus": 2, "cap_bonus": 8, "speed": 5.3, "contact": 13.0, "ground": Color("bba8db"), "stone": Color("e8d7e8"), "accent": Color("e1afff"), "sky": Color("a9a4ec")},
 	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 140.0, "boss_health": 4890.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
@@ -55,12 +55,20 @@ const CAMPAIGN_GUARDIAN_SLAM_INTERVAL := 3.6
 const CAMPAIGN_GUARDIAN_SLAM_WINDUP := 1.15
 const CAMPAIGN_GUARDIAN_SLAM_RADIUS := 4.4
 const CAMPAIGN_GUARDIAN_SLAM_DAMAGE_BONUS := 10.0
+const CAMPAIGN_SENTINEL_SLAM_RADIUS := 10.2
+const CAMPAIGN_SENTINEL_SLAM_WINDUP := 0.95
+const CAMPAIGN_SENTINEL_SLAM_RECOVERY := 1.40
+const CAMPAIGN_SENTINEL_SLAM_DAMAGE := 30.0
 const CAMPAIGN_WAVES := [4, 5, 6, 7, 8]
 const CAMPAIGN_WAVE_INTERVALS := [4.8, 4.15, 3.6, 3.05, 2.55]
 const CAMPAIGN_WAVE_CAPS := [15, 23, 32, 42, 56]
-const CAMPAIGN_VERDANT_CAPS := [15, 23, 28, 32, 39]
+const CAMPAIGN_VERDANT_CAPS := [15, 23, 28, 40, 47]
 const CAMPAIGN_HEALTH_SCALE := [1.0, 1.36, 1.78, 2.35, 2.95]
-const CAMPAIGN_VERDANT_HEALTH_SCALE := [1.0, 1.26, 1.65, 2.45, 3.15]
+const CAMPAIGN_VERDANT_HEALTH_SCALE := [1.0, 1.26, 1.65, 4.3, 6.0]
+const CAMPAIGN_VERDANT_FINALE := [
+	{"count": 14, "interval": 1.55, "cap": 55, "runners": 6, "runner_speed": 10.7, "contact": 13.0, "runner_contact": 17.0},
+	{"count": 18, "interval": 1.20, "cap": 69, "runners": 8, "runner_speed": 11.2, "contact": 14.0, "runner_contact": 19.0},
+]
 const CAMPAIGN_SPEED_STEP := 0.30
 const CAMPAIGN_RUNNER_CHANCE := [0.0, 0.12, 0.22, 0.30, 0.44]
 const CAMPAIGN_VERDANT_RUNNER_FACTOR := 0.60
@@ -71,7 +79,6 @@ const CAMPAIGN_XP_LEVEL_STEP := 2
 const CAMPAIGN_XP_LEVEL_CAP := 54
 const CAMPAIGN_XP_PER_KILL := 12
 const CAMPAIGN_XP_PER_GUARDIAN := 72
-const CAMPAIGN_FIRST_CLEAR_SPELLS := 3
 const CAMPAIGN_CRYSTAL_TARGET_KILLS := [60, 90, 108, 120]
 const CAMPAIGN_GUARDIAN_CRYSTAL_SHARE := 0.20
 const CAMPAIGN_CRYSTAL_SWEEP_TIME := 1.18

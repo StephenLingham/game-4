@@ -2,7 +2,7 @@
 
 ## Spellgarden campaign
 
-Tune spell stats, arena settings and the `CAMPAIGN_*` constants in `scripts/consts.gd`. An arena ends at 120 seconds, with the final wave starting at 1:30. The first Verdant clear requires three equipped spells. Until then, surviving the timer ends the trial and the player keeps the crystals they collected. Clearing an arena opens the next gate and sweeps up every remaining crystal.
+Tune spell stats, arena settings and the `CAMPAIGN_*` constants in `scripts/consts.gd`. An arena ends at 120 seconds, with the final wave starting at 1:30. Surviving the timer opens the next gate and sweeps up every remaining crystal. Verdant's final wave is tuned around a three-spell build.
 
 The crystal budget is the full price of the cheapest spell still locked for that arena's color. When all spells of that color are unlocked, use the highest price. Regular defeats release the budget over 60, 90, 108 and 120 kills in Verdant, Azure, Amethyst and Cinder respectively. Defeating the guardian releases 20% of that same budget early, rounded up and limited by the balance of the budget. A clear drops any unreleased remainder and collects the loose crystals. Before a clear, the player keeps the crystals they pick up.
 
@@ -13,27 +13,32 @@ Regular enemies drop 12 XP and guardians drop 72 XP. Level 2 takes 24 XP, with l
 | 0:00 | 4 | 4.80 | 15 | 15 | 1.00× |
 | 0:30 | 5 | 4.15 | 23 | 23 | 1.36× |
 | 1:00 | 6 | 3.60 | 28 | 32 | 1.78× |
-| 1:30 | 10 | 2.20 | 40 | 50 | 2.35× |
-| 1:45 | 11 | 1.84 | 47 | 64 | 2.95× |
+| 1:30 | 14 | 1.55 | 55 | 50 | 2.35× |
+| 1:45 | 18 | 1.20 | 69 | 64 | 2.95× |
 
-Azure, Amethyst and Cinder add 1, 2 and 3 enemies per wave and 4, 8 and 12 to the population cap. Regular enemies start at 4.5–5.6 m/s by arena and gain 0.30 m/s per phase on spawn. Runners move 2.4 m/s faster with 76% of standard health. Contact damage ranges from 9 HP in Verdant to 14 HP in Cinder. Regeneration falls from 0.85 to 0.20 HP/s over the run.
+Azure, Amethyst and Cinder add 1, 2 and 3 enemies per wave and 4, 8 and 12 to the population cap. Regular enemies start at 4.5–5.6 m/s by arena and gain 0.30 m/s per phase on spawn. Standard runners move 2.4 m/s faster with 76% of regular health. Regeneration falls from 0.85 to 0.20 HP/s over the run.
 
-The first surge spawns immediately with at least three runners and can briefly exceed the population cap. Reinforcements then arrive 28% sooner per wave than the base intervals. The guardian marks a 4.4 m radius on the ground with a 1.15-second warning before each slam. The blow deals the arena's regular contact damage plus 10 HP. Defeating the guardian ends the slams. The remaining enemies keep coming until the timer expires.
+While the Moss Sentinel lives, Verdant's surges include at least six runners per full wave, increasing to eight at 1:45. They move at 10.7–11.2 m/s and deal 17–19 contact damage. The Sentinel marks a 10.2 m radius before slamming for 30 damage, with a 0.95-second warning and 1.4 seconds of recovery. Defeating it ends the slams, slows the runners, and reduces reinforcement waves to 10 and 11 enemies with caps of 40 and 47. Verdant's regular enemy health reaches 4.3× at 1:30 and 6.0× at 1:45.
+
+The first surge in other arenas spawns immediately with at least three runners and can briefly exceed the population cap. Reinforcements then arrive 28% sooner per wave than the base intervals. Those guardians mark a 4.4 m radius with a 1.15-second warning and slam for the arena's regular contact damage plus 10 HP.
 
 The automated pilots use the production combat, movement, pickups and spell shop. They prefer adding spells on level-up. The cautious pilot checks escape routes near enemies.
 
 | Arena and build | Seed | Result | Crystals | Final ranks |
 | --- | ---: | --- | ---: | --- |
-| Verdant, Zap only | 1337 | Trial incomplete | 12 | 10 |
-| Verdant, Fireball unlocked | 1337 | Trial incomplete | 24 | 10, 10 |
+| Verdant, Zap only | 1337 | Defeated at 1:46.30 | 12 | 10 |
+| Verdant, Fireball unlocked | 1337 | Defeated at 1:43.95 | 24 | 10, 10 |
 | Verdant, Fireball and Arcane Missile unlocked | 1337 | Clear | 34 | 10, 10, 10 |
 | Cinder, four spells | 18 | Clear | 30 | 10, 10, 10, 10 |
+
+Across six matched Verdant seeds (11, 27, 42, 73, 789 and 1337), the two-spell build died in the final wave five times. It defeated the Sentinel and cleared on seed 789. The three-spell build cleared five times and fell to the Sentinel on seed 27.
 
 The campaign test covers walking between rooms, leaving an arena early, gate unlocks, the final wave, colored drops, spell purchases, random starters, the four-slot spell shop, level cap, old saves and all ten spells. The campaign test and current pilot can be run with the following commands.
 
 ```powershell
 godot --headless --path . --fixed-fps 60 --script tests/campaign_test.gd
-godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious
+godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious --green-unlocks=1
+godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious --green-unlocks=2
 godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=4 --seed=18 --pilot=cautious --bought
 ```
 

@@ -133,11 +133,14 @@ func _drive() -> void:
 		wish *= 0.2
 	if mode == "cautious" and nearest_enemy < 8.0:
 		wish = _escape_direction(origin, wish, enemies)
+	var need_slam_dash := false
 	if game.slam_warning != null:
 		var mark := game.slam_warning.position
 		var escape := world_origin - Vector2(mark.x, mark.z)
-		if escape.length() <= Rules.CAMPAIGN_GUARDIAN_SLAM_RADIUS + 0.8:
+		var slam_radius := game.guardian_slam_radius()
+		if escape.length() <= slam_radius + 0.8:
 			wish += (escape.normalized() if escape.length() > 0.1 else wish.normalized()) * 1.6
+			need_slam_dash = escape.length() + Rules.PLAYER_WALK_SPEED * game.slam_clock < slam_radius
 	movement = movement.lerp(wish.limit_length(), 0.75)
 	var margin := Rules.CAMPAIGN_ARENA_HALF - 3.8
 	if absf(origin.x) > margin and origin.x * movement.x >= 0.0:
@@ -148,7 +151,7 @@ func _drive() -> void:
 	Input.action_release("dash")
 	var dash_end := origin + movement.normalized() * Rules.DASH_DISTANCE
 	var can_dash := maxf(absf(dash_end.x), absf(dash_end.y)) < Rules.CAMPAIGN_ARENA_HALF - 1.4
-	if can_dash and nearest_enemy < 2.6 and movement.length() > 0.5 and game.player.dash_cooldown <= 0.0:
+	if can_dash and (nearest_enemy < 2.6 or need_slam_dash) and movement.length() > 0.5 and game.player.dash_cooldown <= 0.0:
 		game.player.rotation.y = atan2(-movement.x, -movement.y)
 		_set_input(Vector2(0, -1))
 		Input.action_press("dash")

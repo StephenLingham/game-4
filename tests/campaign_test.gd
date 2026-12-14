@@ -331,10 +331,13 @@ func _test_timing_and_crystals() -> void:
 	game.elapsed = Rules.CAMPAIGN_FINALE_TIME - 0.03
 	await _frames(5)
 	var runners := 0
+	var pressure: Dictionary = Rules.CAMPAIGN_VERDANT_FINALE[0]
 	for enemy in get_nodes_in_group("enemies"):
 		if enemy.campaign_runner:
 			runners += 1
-	_expect(game.boss_spawned and game.open_arenas == 1 and runners >= Rules.CAMPAIGN_FINALE_RUNNERS, "the final 30 seconds start with the guardian and a rush of runners")
+			_expect(enemy.move_speed > Rules.PLAYER_WALK_SPEED and enemy.contact_damage == pressure.runner_contact,
+				"Verdant finale runners can catch a wizard at full walking speed")
+	_expect(game.boss_spawned and game.open_arenas == 1 and runners >= pressure.runners, "Verdant's first surge spawns the guardian and its faster runners")
 	game.slam_clock = 0.0
 	await _frames(3)
 	_expect(game.slam_warning != null and game.health == Rules.PLAYER_MAX_HEALTH, "the guardian marks the ground before dealing damage")
@@ -344,44 +347,41 @@ func _test_timing_and_crystals() -> void:
 	_expect(game.slam_warning == null and game.health < Rules.PLAYER_MAX_HEALTH, "the slam damages a player still inside the marked area")
 	game.slam_clock = 0.0
 	await _frames(3)
-	game.player.position.x += Rules.CAMPAIGN_GUARDIAN_SLAM_RADIUS + 1.0
+	game.player.position.x += game.guardian_slam_radius() + 1.0
 	var health := game.health
 	game.slam_clock = 0.0
 	await _frames(3)
 	_expect(game.slam_warning == null and game.health >= health, "stepping out of the warning avoids the slam")
+	game.slam_clock = 0.0
+	await _frames(3)
+	health = game.health
+	game.player.dash_timer = Rules.DASH_DURATION
+	game.slam_clock = 0.0
+	await _frames(3)
+	_expect(game.slam_warning == null and game.health >= health, "a dash protects the player inside the Sentinel's slam")
+	game.player.dash_timer = 0.0
 	var boss: Enemy = get_first_node_in_group("bosses")
 	boss.take_damage(boss.health)
 	_expect(game.boss_defeated and game.menu == Campaign.Menu.CLOSED and game.open_arenas == 1, "defeating the guardian keeps the visit running")
-	game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
-	await _frames(5)
-	_expect(not game.won and game.open_arenas == 1 and game.menu == Campaign.Menu.RESULTS, "one spell cannot clear Verdant even after defeating the guardian and surviving")
-	game._continue_after_results()
-	await _enter_arena(0)
-	await _encounter(0)
-	game.spellbook.equip(1)
-	game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
-	await _frames(5)
-	_expect(not game.won and game.open_arenas == 1 and game.menu == Campaign.Menu.RESULTS, "two spells still leave the first trial incomplete")
-	game._continue_after_results()
-
-	await _enter_arena(0)
-	await _encounter(0)
-	game.spellbook.equip(1)
-	game.spellbook.equip(4)
+	for enemy: Enemy in get_nodes_in_group("enemies"):
+		if enemy.campaign_runner:
+			_expect(enemy.move_speed < Rules.PLAYER_WALK_SPEED and enemy.contact_damage == Rules.ARENAS[0].contact,
+				"defeating the Sentinel breaks the runners' speed and damage boost")
 	game._drop_crystals(2, game.player.position + Vector3.FORWARD * 22.0)
-	var distant: Node3D = get_first_node_in_group("pickups")
+	var distant := game.visit.get_child(-1) as Node3D
 	var start_distance := distant.global_position.distance_to(game.player.global_position)
 	var green := game.balances[0]
+	var remaining := game.crystal_budget - game.run_crystals
 	game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
 	await _frames(5)
-	_expect(game.won and game.elapsed == 120.0 and game.open_arenas == 2 and paused and game.menu == Campaign.Menu.CLEARING, "three spells and 2:00 survived start a clear")
-	_expect(game.balances[0] == green + game.crystal_budget and game.crystals_dropped == game.crystal_budget, "clear banks the distant drops and fills the one-weapon budget")
+	_expect(game.won and game.elapsed == 120.0 and game.open_arenas == 2 and paused and game.menu == Campaign.Menu.CLEARING, "surviving 2:00 with one spell is a real clear")
+	_expect(game.balances[0] == green + remaining and game.crystals_dropped == game.crystal_budget, "clear banks the distant drops and fills the one-weapon budget")
 	await _frames(15)
 	_expect(is_instance_valid(distant) and distant.global_position.distance_to(game.player.global_position) < start_distance, "distant crystals visibly fly toward the player during the clear")
 	await _snapshot("crystal_sweep")
 	await _frames(75)
 	_expect(game.menu == Campaign.Menu.RESULTS and not is_instance_valid(distant) and not game.world.locked_gates.has(1), "the sweep finishes before results and opens the physical gate")
-	_expect(game.balances[0] == green + game.crystal_budget, "the crystal animation cannot pay a second time")
+	_expect(game.balances[0] == green + remaining, "the crystal animation cannot pay a second time")
 	var position := game.player.position
 	game._continue_after_results()
 	await _frames(4)

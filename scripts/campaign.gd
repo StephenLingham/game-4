@@ -282,24 +282,36 @@ func _update_arena(delta: float) -> void:
 	var wave_size: int = Rules.CAMPAIGN_WAVES[phase] + stage.wave_bonus
 	var caps := Rules.CAMPAIGN_VERDANT_CAPS if arena == 0 else Rules.CAMPAIGN_WAVE_CAPS
 	var population_cap: int = caps[phase] + stage.cap_bonus
-	if boss_spawned or elapsed >= Rules.CAMPAIGN_FINALE_TIME - 0.00001:
+	var runners := 0
+	var finale := phase >= Rules.CAMPAIGN_BUILDUP_PHASES
+	if finale and arena == 0 and not boss_defeated:
+		var pressure: Dictionary = Rules.CAMPAIGN_VERDANT_FINALE[phase - Rules.CAMPAIGN_BUILDUP_PHASES]
+		interval = pressure.interval
+		wave_size = pressure.count
+		population_cap = pressure.cap
+		runners = pressure.runners
+	elif finale:
 		interval *= Rules.CAMPAIGN_FINALE_INTERVAL_SCALE
 		wave_size += Rules.CAMPAIGN_FINALE_WAVE_BONUS
-		population_cap += Rules.CAMPAIGN_FINALE_CAP_BONUS
+		if arena != 0:
+			population_cap += Rules.CAMPAIGN_FINALE_CAP_BONUS
 	wave_clock -= delta
-	if not boss_spawned and elapsed >= Rules.CAMPAIGN_FINALE_TIME - 0.00001:
+	if not boss_spawned and finale:
 		boss_spawned = true
 		slam_clock = Rules.CAMPAIGN_GUARDIAN_SLAM_INTERVAL
 		wave_clock = interval
 		_spawn_enemy(_spawn_position(), 0.0, true)
-		_spawn_wave(wave_size, Rules.CAMPAIGN_FINALE_RUNNERS)
-		hud.flash("Final wave · %s approaches" % stage.boss, stage.accent)
+		_spawn_wave(wave_size, maxi(runners, Rules.CAMPAIGN_FINALE_RUNNERS))
+		var warning := "Final wave · %s approaches" % stage.boss
+		if arena == 0:
+			warning = "Final wave · Moss Sentinel rallies the runners"
+		hud.flash(warning, stage.accent)
 	elif wave_clock <= 0.0:
 		wave_clock += interval
 		var living := get_tree().get_node_count_in_group("enemies")
 		var count := mini(wave_size, population_cap - living)
 		if count > 0:
-			_spawn_wave(count)
+			_spawn_wave(count, ceili(float(count * runners) / wave_size))
 	if boss_spawned and not boss_defeated:
 		_update_guardian_slam(delta, stage.contact)
 	spellbook.step(delta)
@@ -309,7 +321,8 @@ func _update_guardian_slam(delta: float, contact: float) -> void:
 	slam_clock -= delta
 	if slam_clock > 0.0:
 		return
-	var radius := Rules.CAMPAIGN_GUARDIAN_SLAM_RADIUS
+	var radius := guardian_slam_radius()
+	var windup := Rules.CAMPAIGN_SENTINEL_SLAM_WINDUP if arena == 0 else Rules.CAMPAIGN_GUARDIAN_SLAM_WINDUP
 	var danger := Color("ff7967")
 	if slam_warning == null:
 		var at := Vector3(player.position.x, 0.085, player.position.z)
@@ -317,20 +330,28 @@ func _update_guardian_slam(delta: float, contact: float) -> void:
 		var charge := Art.ring(slam_warning, Vector3.UP * 0.008, radius, 0.14, Color("fff0aa"))
 		charge.scale = Vector3.ONE * 0.12
 		var fill := charge.create_tween()
-		fill.tween_property(charge, "scale", Vector3.ONE, Rules.CAMPAIGN_GUARDIAN_SLAM_WINDUP)
-		slam_clock = Rules.CAMPAIGN_GUARDIAN_SLAM_WINDUP
+		fill.tween_property(charge, "scale", Vector3.ONE, windup)
+		slam_clock = windup
+		if arena == 0:
+			hud.set_status("Moss Sentinel slam · Dash out")
 		return
 	var center := slam_warning.position
 	var offset := player.position - center
 	if Vector2(offset.x, offset.z).length_squared() <= radius * radius:
-		player.take_damage(contact + Rules.CAMPAIGN_GUARDIAN_SLAM_DAMAGE_BONUS)
+		var damage := Rules.CAMPAIGN_SENTINEL_SLAM_DAMAGE if arena == 0 else contact + Rules.CAMPAIGN_GUARDIAN_SLAM_DAMAGE_BONUS
+		player.take_damage(damage)
 	slam_warning.queue_free()
 	slam_warning = null
 	var impact := Art.ring(visit, center + Vector3.UP * 0.04, radius, 0.34, danger)
 	var fade := impact.create_tween()
 	fade.tween_property(impact, "scale", Vector3(1.12, 0.1, 1.12), 0.25)
 	fade.tween_callback(impact.queue_free)
-	slam_clock = Rules.CAMPAIGN_GUARDIAN_SLAM_INTERVAL
+	slam_clock = Rules.CAMPAIGN_SENTINEL_SLAM_RECOVERY if arena == 0 else Rules.CAMPAIGN_GUARDIAN_SLAM_INTERVAL
+	if arena == 0:
+		hud.set_status("Walk back through the arch to leave")
+
+func guardian_slam_radius() -> float:
+	return Rules.CAMPAIGN_SENTINEL_SLAM_RADIUS if arena == 0 else Rules.CAMPAIGN_GUARDIAN_SLAM_RADIUS
 
 func _spawn_position() -> Vector3:
 	var center := Region.arena_center(arena)
@@ -391,6 +412,11 @@ func _spawn_enemy(at: Vector3, emergence_delay: float, is_boss := false, force_r
 	else:
 		enemy.move_speed = stage.speed + phase * Rules.CAMPAIGN_SPEED_STEP + (Rules.CAMPAIGN_RUNNER_SPEED if enemy.campaign_runner else 0.0)
 		enemy.contact_damage = stage.contact
+		if arena == 0 and phase >= Rules.CAMPAIGN_BUILDUP_PHASES and not boss_defeated:
+			var pressure: Dictionary = Rules.CAMPAIGN_VERDANT_FINALE[phase - Rules.CAMPAIGN_BUILDUP_PHASES]
+			enemy.contact_damage = pressure.runner_contact if enemy.campaign_runner else pressure.contact
+			if enemy.campaign_runner:
+				enemy.move_speed = pressure.runner_speed
 	enemy.begin_emergence(emergence_delay)
 	enemy.died.connect(_on_enemy_died)
 	var halo := Art.ring(visit, Vector3(at.x, 0.055, at.z), 1.6 if is_boss else 0.86, 0.067, accent)
@@ -411,7 +437,13 @@ func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -
 		if slam_warning != null:
 			slam_warning.queue_free()
 			slam_warning = null
-		hud.flash("%s defeated" % Rules.ARENAS[arena].boss)
+			if arena == 0:
+				hud.set_status("Walk back through the arch to leave")
+		var notice := "%s defeated" % Rules.ARENAS[arena].boss
+		if arena == 0 and boss_spawned:
+			_end_sentinel_rally()
+			notice += " · Runners slowed"
+		hud.flash(notice)
 	else:
 		var target: int = Rules.CAMPAIGN_CRYSTAL_TARGET_KILLS[arena]
 		enemy_crystal_progress += crystal_budget
@@ -419,6 +451,15 @@ func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -
 		var amount := enemy_crystal_progress / target
 		enemy_crystal_progress %= target
 		_drop_crystals(amount, at)
+
+func _end_sentinel_rally() -> void:
+	var stage: Dictionary = Rules.ARENAS[arena]
+	var runner_speed: float = stage.speed + _wave_phase() * Rules.CAMPAIGN_SPEED_STEP + Rules.CAMPAIGN_RUNNER_SPEED
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy.get_parent() == visit and not enemy.is_in_group("bosses"):
+			enemy.contact_damage = minf(enemy.contact_damage, stage.contact)
+			if enemy.campaign_runner:
+				enemy.move_speed = minf(enemy.move_speed, runner_speed)
 
 func _crystal_budget(currency: int) -> int:
 	var cheapest := 0
@@ -479,9 +520,6 @@ func _finish_run(survived: bool) -> void:
 	if not survived:
 		_show_results("You were overwhelmed")
 		return
-	if _needs_first_clear_spells():
-		_show_results("Trial incomplete", "\nUnlock spells with green crystals, then equip %d in one visit to clear Verdant Ruins." % Rules.CAMPAIGN_FIRST_CLEAR_SPELLS)
-		return
 	won = true
 	var swept := _sweep_crystals()
 	var previous := open_arenas
@@ -540,13 +578,8 @@ func _update_arena_hud() -> void:
 		goal = "Final wave · Guardian defeated"
 	elif boss_spawned:
 		goal = "Final wave · %s" % stage.boss
-	if _needs_first_clear_spells():
-		goal = "Equip %d spells to clear" % Rules.CAMPAIGN_FIRST_CLEAR_SPELLS
 	hud.objective.text = "%d:%02d  ·  %s" % [seconds / 60, seconds % 60, goal]
 	hud.set_vitals(health, level, xp, xp_goal)
-
-func _needs_first_clear_spells() -> bool:
-	return arena == 0 and open_arenas == 1 and spellbook.spells.size() < Rules.CAMPAIGN_FIRST_CLEAR_SPELLS
 
 func _unlocked_spells() -> Array[int]:
 	var unlocked: Array[int] = []
