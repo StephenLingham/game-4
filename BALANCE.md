@@ -2,9 +2,11 @@
 
 ## Spellgarden campaign
 
-Tune spell stats, arena settings and the `CAMPAIGN_*` constants in `scripts/consts.gd`. An arena ends at 120 seconds. `CAMPAIGN_DURATION` sets the run length, with the last `CAMPAIGN_FINALE_DURATION` seconds reserved for the final wave. The guardian appears with the first surge at 1:30 and drops 12 crystals on defeat. Every third regular enemy defeated drops one crystal of the arena's color. Surviving awards another 10 and opens the next gate. Walking out ends the visit and keeps collected crystals.
+Tune spell stats, arena settings and the `CAMPAIGN_*` constants in `scripts/consts.gd`. An arena ends at 120 seconds, with the final wave starting at 1:30. The first Verdant clear requires three equipped spells. Until then, surviving the timer ends the trial and the player keeps the crystals they collected. Clearing an arena opens the next gate and sweeps up every remaining crystal.
 
-Regular enemies drop 12 XP. Level 2 takes 42 XP, and each later level costs 14 more than the last. Each visit starts with one random unlocked spell. A level-up shop offers up to three cards. When an unlocked spell can fill an open slot, at least one card offers a new spell. The other cards offer stat upgrades when available. A new spell starts at rank 1, and an upgrade raises one eligible stat and increases that spell's rank by one. Either choice restores 8 HP. Runs cap at four spells with rank 10 per spell. Once the shop has no eligible cards, 84 XP restores 6 HP. Zap gains 23 damage per damage upgrade. Critical hits deal double damage.
+The crystal budget is the full price of the cheapest spell still locked for that arena's color. When all spells of that color are unlocked, use the highest price. Regular defeats release the budget over 60, 90, 108 and 120 kills in Verdant, Azure, Amethyst and Cinder respectively. Defeating the guardian releases 20% of that same budget early, rounded up and limited by the balance of the budget. A clear drops any unreleased remainder and collects the loose crystals. Before a clear, the player keeps the crystals they pick up.
+
+Regular enemies drop 12 XP and guardians drop 72 XP. Level 2 takes 24 XP, with later levels costing 2 more each up to 54 XP. Recruiting three spells and ranking all four to 10 takes 39 choices and 1,866 XP, equivalent to 156 regular kills with full pickup collection. The level-up shop offers at least one new spell while a slot and an eligible spell are available, alongside stat upgrades when available. Either choice restores 4 HP. Once the shop has no eligible cards, 84 XP restores 6 HP. Zap gains 23 damage per damage upgrade. Critical hits deal double damage.
 
 | Phase starts | Wave size in Verdant | Seconds between waves | Verdant population cap | Other arenas' base cap | Regular enemy HP multiplier outside Verdant |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -18,21 +20,21 @@ Azure, Amethyst and Cinder add 1, 2 and 3 enemies per wave and 4, 8 and 12 to th
 
 The first surge spawns immediately with at least three runners and can briefly exceed the population cap. Reinforcements then arrive 28% sooner per wave than the base intervals. The guardian marks a 4.4 m radius on the ground with a 1.15-second warning before each slam. The blow deals the arena's regular contact damage plus 10 HP. Defeating the guardian ends the slams. The remaining enemies keep coming until the timer expires.
 
-The automated pilots use the production combat, movement, pickups and spell shop. Later-arena pilots draw their starter from a representative set of unlocks, and prefer adding new spells on level-up. The collector chases drops without dodging. The cautious pilot checks escape routes near enemies. The results below are from the earlier fixed-loadout progression.
+The automated pilots use the production combat, movement, pickups and spell shop. They prefer adding spells on level-up. The cautious pilot checks escape routes near enemies.
 
-| Arena and pilot | Seed | Result | Lowest HP | Defeats |
-| --- | ---: | --- | ---: | ---: |
-| Verdant, cautious, Zap | 1337 | Clear at 2:00 | 100.0 | 157 |
-| Verdant, collector, Zap | 11 | Defeated at 1:36.98 | 0 | 120 |
-| Azure, runner | 11 | Clear at 2:00 | 63.7 | 248 |
-| Amethyst, runner | 27 | Clear at 2:00 | 64.6 | 220 |
-| Cinder, cautious | 18 | Clear at 2:00 | 51.1 | 198 |
+| Arena and build | Seed | Result | Crystals | Final ranks |
+| --- | ---: | --- | ---: | --- |
+| Verdant, Zap only | 1337 | Trial incomplete | 12 | 10 |
+| Verdant, Fireball unlocked | 1337 | Trial incomplete | 24 | 10, 10 |
+| Verdant, Fireball and Arcane Missile unlocked | 1337 | Clear | 34 | 10, 10, 10 |
+| Cinder, four spells | 18 | Clear | 30 | 10, 10, 10, 10 |
 
 The campaign test covers walking between rooms, leaving an arena early, gate unlocks, the final wave, colored drops, spell purchases, random starters, the four-slot spell shop, level cap, old saves and all ten spells. The campaign test and current pilot can be run with the following commands.
 
 ```powershell
 godot --headless --path . --fixed-fps 60 --script tests/campaign_test.gd
 godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious
+godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=4 --seed=18 --pilot=cautious --bought
 ```
 
 ## Previous survival mode

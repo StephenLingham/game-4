@@ -10,6 +10,7 @@ var stage := 0
 var random_seed := 1337
 var capture := false
 var bought := false
+var green_unlocks := -1
 var lowest := 100.0
 var peak := 0
 var next_report := 30
@@ -26,6 +27,8 @@ func _initialize() -> void:
 			mode = arg.get_slice("=", 1)
 		elif arg == "--bought":
 			bought = true
+		elif arg.begins_with("--green-unlocks="):
+			green_unlocks = clampi(int(arg.get_slice("=", 1)), 0, 3)
 		elif arg == "--capture":
 			capture = true
 	_run.call_deferred()
@@ -41,6 +44,8 @@ func _run() -> void:
 	current_scene = game
 	await physics_frame
 	var unlocked_pools := [[0, 1] if bought else [0], [0, 1, 2, 4], [1, 2, 3, 7], [6, 7, 8, 9] if bought else [1, 3, 5, 9]]
+	if green_unlocks >= 0:
+		unlocked_pools[0] = [0, 1, 2, 4].slice(0, green_unlocks + 1)
 	for index in unlocked_pools[stage]:
 		game.costs_remaining[index] = 0
 	game.player.position = Region.arena_center(stage) + Vector3.UP * 0.04
@@ -55,7 +60,7 @@ func _run() -> void:
 				capture = false
 			_choose_upgrade()
 		lowest = minf(lowest, game.health)
-		if tick % 12 == 0:
+		if tick % 12 == 0 and game.menu == Campaign.Menu.CLOSED:
 			peak = maxi(peak, get_node_count_in_group("enemies"))
 			_drive()
 		if game.elapsed + 0.01 >= next_report:

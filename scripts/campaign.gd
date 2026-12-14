@@ -12,7 +12,7 @@ const Art = preload("res://scripts/mage_art.gd")
 const ARMORY := -1
 const GROUNDS := -2
 
-enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET }
+enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET, CLEARING, EXITED }
 
 var progress_path := "user://armory_progress.cfg"
 var balances: Array[int] = [0, 0, 0, 0]
@@ -36,6 +36,8 @@ var elapsed := 0.0
 var wave_clock := 0.0
 var kills := 0
 var enemy_crystal_progress := 0
+var crystal_budget := 0
+var crystals_dropped := 0
 var run_crystals := 0
 var boss_spawned := false
 var boss_defeated := false
@@ -119,12 +121,13 @@ func _input(event: InputEvent) -> void:
 			Menu.RESULTS: _continue_after_results()
 			Menu.RESET: _show_pause()
 		get_viewport().set_input_as_handled()
-	elif menu != Menu.CLOSED and menu != Menu.RESET and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+	elif menu in [Menu.LEVEL_UP, Menu.PAUSE, Menu.RESULTS, Menu.EXITED] and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		hud.choose_option(event.keycode - KEY_1)
 		get_viewport().set_input_as_handled()
 
 func _begin_visit() -> void:
 	_reset_run()
+	crystal_budget = _crystal_budget(Rules.ARENAS[arena].currency)
 	visit = Node3D.new()
 	visit.name = "ArenaVisit"
 	world.add_child(visit)
@@ -182,6 +185,8 @@ func _reset_run() -> void:
 	wave_clock = 0.0
 	kills = 0
 	enemy_crystal_progress = 0
+	crystal_budget = 0
+	crystals_dropped = 0
 	run_crystals = 0
 	boss_spawned = false
 	boss_defeated = false
@@ -395,24 +400,42 @@ func _spawn_enemy(at: Vector3, emergence_delay: float, is_boss := false, force_r
 	return enemy
 
 func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -> void:
-	if visit == null or menu == Menu.RESULTS:
+	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS]:
 		return
 	var is_boss := enemy.is_in_group("bosses")
-	var currency: int = Rules.ARENAS[arena].currency
 	kills += 1
-	_spawn_pickup("arena_xp", Rules.CAMPAIGN_XP_PER_KILL * (4 if is_boss else 1), at + Vector3.LEFT * 0.48)
+	_spawn_pickup("arena_xp", Rules.CAMPAIGN_XP_PER_GUARDIAN if is_boss else Rules.CAMPAIGN_XP_PER_KILL, at + Vector3.LEFT * 0.48)
 	if is_boss:
-		_spawn_pickup(Rules.CRYSTAL_KINDS[currency], Rules.CAMPAIGN_BOSS_CRYSTALS, at + Vector3.RIGHT * 0.48)
+		_drop_crystals(ceili(crystal_budget * Rules.CAMPAIGN_GUARDIAN_CRYSTAL_SHARE), at)
 		boss_defeated = true
 		if slam_warning != null:
 			slam_warning.queue_free()
 			slam_warning = null
 		hud.flash("%s defeated" % Rules.ARENAS[arena].boss)
 	else:
-		enemy_crystal_progress += 1
-		if enemy_crystal_progress >= Rules.CAMPAIGN_CRYSTAL_KILL_STEP:
-			enemy_crystal_progress = 0
-			_spawn_pickup(Rules.CRYSTAL_KINDS[currency], 1, at + Vector3.RIGHT * 0.48)
+		var target: int = Rules.CAMPAIGN_CRYSTAL_TARGET_KILLS[arena]
+		enemy_crystal_progress += crystal_budget
+		@warning_ignore("integer_division")
+		var amount := enemy_crystal_progress / target
+		enemy_crystal_progress %= target
+		_drop_crystals(amount, at)
+
+func _crystal_budget(currency: int) -> int:
+	var cheapest := 0
+	var highest := 0
+	for index in Rules.WEAPONS.size():
+		var weapon: Dictionary = Rules.WEAPONS[index]
+		if weapon.currency == currency:
+			highest = maxi(highest, weapon.cost)
+			if costs_remaining[index] > 0 and (cheapest == 0 or weapon.cost < cheapest):
+				cheapest = weapon.cost
+	return cheapest if cheapest > 0 else highest
+
+func _drop_crystals(amount: int, at: Vector3) -> void:
+	var drop := mini(amount, crystal_budget - crystals_dropped)
+	if drop > 0:
+		crystals_dropped += drop
+		_spawn_pickup(Rules.CRYSTAL_KINDS[Rules.ARENAS[arena].currency], drop, at + Vector3.RIGHT * 0.48)
 
 func _spawn_pickup(kind: String, amount: int, at: Vector3) -> void:
 	var pickup := Pickup.new()
@@ -420,12 +443,13 @@ func _spawn_pickup(kind: String, amount: int, at: Vector3) -> void:
 	pickup.position = Vector3(at.x, 0.44, at.z)
 	pickup.setup(kind, float(amount), player)
 	pickup.collection_radius = Rules.CAMPAIGN_PICKUP_RADIUS
-	pickup.lifetime = Rules.CAMPAIGN_XP_LIFETIME if kind == "arena_xp" else Rules.CAMPAIGN_CRYSTAL_LIFETIME
+	if kind == "arena_xp":
+		pickup.lifetime = Rules.CAMPAIGN_XP_LIFETIME
 	pickup.collected.connect(_on_pickup)
 	visit.add_child(pickup)
 
 func _on_pickup(kind: String, amount: float) -> void:
-	if visit == null or menu == Menu.RESULTS:
+	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS]:
 		return
 	if kind == "arena_xp":
 		xp += int(amount)
@@ -442,7 +466,7 @@ func _award_crystals(currency: int, amount: int) -> void:
 	hud.set_balances(balances)
 
 func _on_hurt(amount: float) -> void:
-	if visit == null or menu == Menu.RESULTS or world.arena_at(player.position) != arena:
+	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS] or world.arena_at(player.position) != arena:
 		return
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
@@ -450,24 +474,55 @@ func _on_hurt(amount: float) -> void:
 		_finish_run.call_deferred(false)
 
 func _finish_run(survived: bool) -> void:
-	if visit == null or menu == Menu.RESULTS:
+	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS]:
 		return
-	won = survived
-	var stage: Dictionary = Rules.ARENAS[arena]
+	if not survived:
+		_show_results("You were overwhelmed")
+		return
+	if _needs_first_clear_spells():
+		_show_results("Trial incomplete", "\nUnlock spells with green crystals, then equip %d in one visit to clear Verdant Ruins." % Rules.CAMPAIGN_FIRST_CLEAR_SPELLS)
+		return
+	won = true
+	var swept := _sweep_crystals()
+	var previous := open_arenas
+	open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
 	var detail := ""
-	if survived:
-		_award_crystals(stage.currency, Rules.CAMPAIGN_CLEAR_CRYSTALS)
-		var previous := open_arenas
-		open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
-		if open_arenas > previous:
-			world.unlock_arena(open_arenas - 1)
-			detail = "\n%s is now open." % Rules.ARENAS[open_arenas - 1].name
-		_save_progress()
+	if open_arenas > previous:
+		world.unlock_arena(open_arenas - 1)
+		detail = "\n%s is now open." % Rules.ARENAS[open_arenas - 1].name
+	_save_progress()
+	if swept:
+		_update_arena_hud()
+		hud.hide_notice()
+		hud.set_status("Collecting remaining crystals…")
+		await get_tree().create_timer(Rules.CAMPAIGN_CRYSTAL_SWEEP_TIME).timeout
+	_show_results("Arena cleared", detail)
+
+func _sweep_crystals() -> bool:
+	menu = Menu.CLEARING
+	restore_look = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	get_tree().paused = true
+	_drop_crystals(crystal_budget - crystals_dropped, Region.arena_center(arena))
+	var swept := false
+	var destination := player.global_position + Vector3.UP
+	for node in visit.get_children():
+		var pickup := node as Pickup
+		if pickup == null or pickup.is_queued_for_deletion():
+			continue
+		var currency := Rules.CRYSTAL_KINDS.find(pickup.kind)
+		if currency >= 0:
+			_award_crystals(currency, int(pickup.value))
+			pickup.fly_to_player(destination, Rules.CAMPAIGN_CRYSTAL_SWEEP_TIME)
+			swept = true
+	return swept
+
+func _show_results(title: String, detail := "") -> void:
+	var stage: Dictionary = Rules.ARENAS[arena]
 	_update_arena_hud()
 	var seconds := floori(elapsed)
 	var report := "%d:%02d survived   ·   %d defeats   ·   %d %s crystals%s" % [
 		seconds / 60, seconds % 60, kills, run_crystals, Rules.CRYSTAL_NAMES[stage.currency].to_lower(), detail]
-	_open_menu(Menu.RESULTS, "Arena cleared" if survived else "You were overwhelmed", report)
+	_open_menu(Menu.RESULTS, title, report)
 	hud.add_option("Continue", "Walk back to the grounds", HUD.PAPER, _continue_after_results)
 
 func _continue_after_results() -> void:
@@ -485,8 +540,13 @@ func _update_arena_hud() -> void:
 		goal = "Final wave · Guardian defeated"
 	elif boss_spawned:
 		goal = "Final wave · %s" % stage.boss
+	if _needs_first_clear_spells():
+		goal = "Equip %d spells to clear" % Rules.CAMPAIGN_FIRST_CLEAR_SPELLS
 	hud.objective.text = "%d:%02d  ·  %s" % [seconds / 60, seconds % 60, goal]
 	hud.set_vitals(health, level, xp, xp_goal)
+
+func _needs_first_clear_spells() -> bool:
+	return arena == 0 and open_arenas == 1 and spellbook.spells.size() < Rules.CAMPAIGN_FIRST_CLEAR_SPELLS
 
 func _unlocked_spells() -> Array[int]:
 	var unlocked: Array[int] = []
@@ -512,7 +572,7 @@ func _check_level_up() -> void:
 		return
 	xp -= xp_goal
 	level += 1
-	xp_goal += Rules.CAMPAIGN_XP_LEVEL_STEP
+	xp_goal = mini(xp_goal + Rules.CAMPAIGN_XP_LEVEL_STEP, Rules.CAMPAIGN_XP_LEVEL_CAP)
 	_update_arena_hud()
 	var prompt := "Choose a new spell or an upgrade."
 	if new_spells.is_empty():
@@ -565,6 +625,22 @@ func _show_pause() -> void:
 		hud.add_option("Reset all progress", "Start over from the Spell Shop", Color("ff9d9d"), _confirm_reset)
 	elif visit != null:
 		hud.show_stats(spellbook.spells, level, health)
+	hud.add_option("Exit Game", "End this session and keep your saved progress", HUD.PAPER, _exit_game)
+
+func _exit_game() -> void:
+	if menu != Menu.PAUSE:
+		return
+	_save_progress()
+	if not OS.has_feature("web"):
+		get_tree().quit()
+		return
+	_end_visit()
+	_open_menu(Menu.EXITED, "Game closed", "Your progress is saved. You can close this tab or play again.")
+	hud.add_option("Play again", "Return to the Spell Shop", HUD.PAPER, _restart_web)
+
+func _restart_web() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
 
 func _confirm_reset(error := "") -> void:
 	var description := "This clears your crystals, spell purchases,\nand arena unlocks. It cannot be undone."
@@ -599,7 +675,7 @@ func _open_menu(which: Menu, title: String, description: String) -> void:
 		restore_look = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	menu = which
 	get_tree().paused = true
-	hud.open_menu(title, description)
+	hud.open_menu(title, description, which == Menu.EXITED)
 
 func _close_menu() -> void:
 	menu = Menu.CLOSED

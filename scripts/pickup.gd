@@ -12,6 +12,7 @@ var base_y := 0.0
 var age := 0.0
 var lifetime := INF
 var magnetized := false
+var flying_to_player := false
 static var xp_glow_mesh: QuadMesh
 
 func setup(pickup_kind: String, pickup_value: float, player: Node3D) -> void:
@@ -216,10 +217,24 @@ func activate_magnet() -> void:
 	if kind == "xp":
 		magnetized = true
 
+func fly_to_player(destination: Vector3, max_duration: float) -> void:
+	flying_to_player = true
+	var start := global_position
+	var distance := start.distance_to(destination)
+	var duration := clampf(distance / 47.0, 0.35, max_duration)
+	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_method(func(progress: float) -> void:
+		var travel := progress * progress
+		global_position = start.lerp(destination, travel) + Vector3.UP * sin(PI * progress) * minf(2.4, distance * 0.12)
+		rotation.y = age + progress * TAU
+		scale = Vector3.ONE * lerpf(1.0, 0.28, travel)
+	, 0.0, 1.0, duration)
+	tween.tween_callback(queue_free)
+
 func _on_body_entered(body: Node3D) -> void:
-	if body == target:
-		collected.emit(kind, value)
+	if body == target and not flying_to_player and not is_queued_for_deletion():
 		queue_free()
+		collected.emit(kind, value)
 
 func _build_star_particles() -> void:
 	var sparks := CPUParticles3D.new()

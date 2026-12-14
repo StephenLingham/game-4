@@ -92,7 +92,6 @@ func _ready() -> void:
 
 	overlay = ColorRect.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.color = Color(0.14, 0.10, 0.24, 0.65)
 	add_child(overlay)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -175,7 +174,7 @@ func flash(message: String, color: Color = GOLD) -> void:
 	notice_tween.tween_property(notice, "modulate:a", 0.0, 0.4)
 	notice_tween.tween_callback(notice.hide)
 
-func open_menu(title: String, description: String) -> void:
+func open_menu(title: String, description: String, opaque := false) -> void:
 	if is_instance_valid(stats_panel):
 		panels.remove_child(stats_panel)
 		stats_panel.queue_free()
@@ -188,6 +187,7 @@ func open_menu(title: String, description: String) -> void:
 	menu_options = _column(dialog)
 	menu_options.add_theme_constant_override("separation", 5)
 	_fit_menu()
+	overlay.color = INK if opaque else Color(0.14, 0.10, 0.24, 0.65)
 	overlay.show()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

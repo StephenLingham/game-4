@@ -66,7 +66,7 @@ func _run() -> void:
 
 func _test_progression() -> void:
 	_press_key(KEY_ESCAPE)
-	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 1, "the arena pause menu offers no progress reset during combat")
+	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 2, "the arena pause menu offers Resume and Exit Game")
 	_press_key(KEY_ESCAPE)
 	for enemy in get_nodes_in_group("enemies"):
 		enemy.queue_free()
@@ -119,6 +119,7 @@ func _test_progression() -> void:
 
 func _test_shop() -> void:
 	game.balances = [34, 16, 26, 30]
+	_expect(game._crystal_budget(0) == Rules.WEAPONS[1].cost, "the first Verdant budget covers Fireball")
 	var fireball := 1
 	game.player.position = game.world.PAD_POSITIONS[fireball] + Vector3.UP * 0.04
 	await _frames(56)
@@ -130,6 +131,7 @@ func _test_shop() -> void:
 	game.player.position = game.world.PAD_POSITIONS[fireball] + Vector3.UP * 0.04
 	await _frames(175)
 	_expect(game.costs_remaining[fireball] == 0 and game.balances == [22, 16, 26, 30], "Fireball consumes exactly 12 green crystals")
+	_expect(game._crystal_budget(0) == Rules.WEAPONS[2].cost, "the next Verdant budget covers Arcane Missile")
 	var bolt := 5
 	game.player.position = game.world.PAD_POSITIONS[bolt] + Vector3.UP * 0.04
 	await _frames(310)
@@ -182,6 +184,16 @@ func _test_shop() -> void:
 	game.hud.choose_option(0)
 	await _enter_arena(0)
 	_expect(game.spellbook.spells.size() == 1 and game.spellbook.spells[0].level == 1, "re-entering rerolls the starter and clears the previous build")
+	game.wave_clock = 1000.0
+	game._on_pickup("arena_xp", 156 * Rules.CAMPAIGN_XP_PER_KILL)
+	for choice in 39:
+		await _frames(2)
+		_expect(game.menu == Campaign.Menu.LEVEL_UP, "earned XP keeps each of the 39 spell decisions available")
+		game.hud.choose_option(0)
+	await _frames(2)
+	_expect(game.level == 40 and game.menu == Campaign.Menu.CLOSED and game.spellbook.spells.size() == 4 and
+		game.spellbook.spells.all(func(spell: Dictionary) -> bool: return spell.level == Rules.MAX_WEAPON_LEVEL),
+		"156 regular kills supply enough XP to recruit three spells and max all four")
 
 func _test_damage_numbers() -> void:
 	await _encounter(0)
@@ -342,7 +354,34 @@ func _test_timing_and_crystals() -> void:
 	_expect(game.boss_defeated and game.menu == Campaign.Menu.CLOSED and game.open_arenas == 1, "defeating the guardian keeps the visit running")
 	game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
 	await _frames(5)
-	_expect(game.won and game.elapsed == 120.0 and game.open_arenas == 2 and paused and not game.world.locked_gates.has(1), "surviving 2:00 opens the next physical gate")
+	_expect(not game.won and game.open_arenas == 1 and game.menu == Campaign.Menu.RESULTS, "one spell cannot clear Verdant even after defeating the guardian and surviving")
+	game._continue_after_results()
+	await _enter_arena(0)
+	await _encounter(0)
+	game.spellbook.equip(1)
+	game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
+	await _frames(5)
+	_expect(not game.won and game.open_arenas == 1 and game.menu == Campaign.Menu.RESULTS, "two spells still leave the first trial incomplete")
+	game._continue_after_results()
+
+	await _enter_arena(0)
+	await _encounter(0)
+	game.spellbook.equip(1)
+	game.spellbook.equip(4)
+	game._drop_crystals(2, game.player.position + Vector3.FORWARD * 22.0)
+	var distant: Node3D = get_first_node_in_group("pickups")
+	var start_distance := distant.global_position.distance_to(game.player.global_position)
+	var green := game.balances[0]
+	game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
+	await _frames(5)
+	_expect(game.won and game.elapsed == 120.0 and game.open_arenas == 2 and paused and game.menu == Campaign.Menu.CLEARING, "three spells and 2:00 survived start a clear")
+	_expect(game.balances[0] == green + game.crystal_budget and game.crystals_dropped == game.crystal_budget, "clear banks the distant drops and fills the one-weapon budget")
+	await _frames(15)
+	_expect(is_instance_valid(distant) and distant.global_position.distance_to(game.player.global_position) < start_distance, "distant crystals visibly fly toward the player during the clear")
+	await _snapshot("crystal_sweep")
+	await _frames(75)
+	_expect(game.menu == Campaign.Menu.RESULTS and not is_instance_valid(distant) and not game.world.locked_gates.has(1), "the sweep finishes before results and opens the physical gate")
+	_expect(game.balances[0] == green + game.crystal_budget, "the crystal animation cannot pay a second time")
 	var position := game.player.position
 	game._continue_after_results()
 	await _frames(4)
@@ -357,10 +396,12 @@ func _test_timing_and_crystals() -> void:
 		var old_boss := game._spawn_enemy(game.player.position + Vector3.FORWARD * 2.0, 0.0, true)
 		old_boss.take_damage(old_boss.health)
 		await _frames(34)
-		balance[stage] += Rules.CAMPAIGN_BOSS_CRYSTALS
+		balance[stage] += ceili(game.crystal_budget * Rules.CAMPAIGN_GUARDIAN_CRYSTAL_SHARE)
 		_expect(game.balances == balance, "arena %d's real pickup only awards its own color" % stage)
+		game._drop_crystals(game.crystal_budget * 2, game.player.position + Vector3.FORWARD * 8.0)
+		_expect(game.crystals_dropped == game.crystal_budget, "guardian and enemy drops share the same budget")
 		game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
-		await _frames(4)
+		await _frames(82)
 		game._continue_after_results()
 		await _frames(4)
 	await _enter_arena(3)
@@ -406,7 +447,7 @@ func _test_reset(shop_spawn: Vector3) -> void:
 	var saved := FileAccess.get_file_as_string(save_path)
 	var balance := game.balances.duplicate()
 	_press_key(KEY_ESCAPE)
-	_expect(game.arena == Campaign.GROUNDS and game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 2, "Escape in the grounds offers a progress reset")
+	_expect(game.arena == Campaign.GROUNDS and game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 3, "Escape in the grounds offers a progress reset and Exit Game")
 	game.hud.choose_option(1)
 	_expect(game.menu == Campaign.Menu.RESET and game.hud.actions.size() == 2, "selecting reset asks for confirmation first")
 	_expect(get_root().gui_get_focus_owner() == game.hud.actions[0], "confirmation focuses Cancel by default")
@@ -428,7 +469,7 @@ func _test_reset(shop_spawn: Vector3) -> void:
 	_expect(reloaded.costs_remaining == prices and reloaded.open_arenas == 1 and reloaded.balances == [0, 0, 0, 0], "reset persists across reload, including for a legacy save")
 	reloaded.free()
 	_press_key(KEY_ESCAPE)
-	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 2, "Escape also offers a reset in the shop")
+	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 3, "Escape also offers reset and Exit Game in the shop")
 	_press_key(KEY_ESCAPE)
 
 func _press_key(code: Key) -> void:
