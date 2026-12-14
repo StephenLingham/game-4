@@ -86,9 +86,12 @@ func _test_progression() -> void:
 		var rarity: Dictionary = offer.rarity
 		rarity_names.append(rarity.name)
 		var labels := game.hud.actions[index].find_children("*", "Label", true, false)
-		_expect(labels.any(func(label: Label) -> bool:
-			return label.text.begins_with(rarity.name) and label.get_theme_color("font_color") == rarity.color),
-			"each upgrade card shows its rolled tier in its tier color")
+		_expect(labels.size() == 3 and labels.all(func(label: Label) -> bool:
+			return label.get_theme_color("font_color") == rarity.color),
+			"all upgrade card text uses its rolled tier color")
+	var stats_labels := game.hud.stats_panel.find_children("*", "Label", true, false)
+	_expect(stats_labels.all(func(label: Label) -> bool: return label.get_theme_color("font_color") == Color.WHITE),
+		"the upgrade stats panel uses white text")
 	_expect(rarity_names == ["Legendary", "Common", "Rare"], "the three displayed upgrade cards roll separately")
 	await _snapshot("upgrade")
 	if capture:

@@ -30,6 +30,7 @@ var dialog: VBoxContainer
 var menu_options: Control
 var stats_panel: PanelContainer
 var actions: Array[Button] = []
+var upgrade_menu := false
 
 func _ready() -> void:
 	location_panel = _corner_panel(Control.PRESET_TOP_LEFT, Vector2(22, 20), Vector2.ZERO)
@@ -164,15 +165,16 @@ func flash(message: String, color: Color = GOLD) -> void:
 	notice_tween.tween_property(notice, "modulate:a", 0.0, 0.4)
 	notice_tween.tween_callback(notice.hide)
 
-func open_menu(title: String, description: String, opaque := false) -> void:
+func open_menu(title: String, description: String, opaque := false, upgrades := false) -> void:
+	upgrade_menu = upgrades
 	if is_instance_valid(stats_panel):
 		panels.remove_child(stats_panel)
 		stats_panel.queue_free()
 		stats_panel = null
 	_clear_children(dialog)
 	actions.clear()
-	_label(dialog, title, 31, GOLD)
-	var intro := _label(dialog, description, 16, SECONDARY)
+	_label(dialog, title, 31, Color.WHITE if upgrade_menu else GOLD)
+	var intro := _label(dialog, description, 16, Color.WHITE if upgrade_menu else SECONDARY)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	menu_options = _column(dialog)
 	menu_options.add_theme_constant_override("separation", 5)
@@ -187,8 +189,8 @@ func show_stats(spells: Array[Dictionary], player_level: int, hp: float) -> void
 	stats_panel.add_theme_stylebox_override("panel", _style(INK, BORDER, 17, 16))
 	panels.add_child(stats_panel)
 	var content := _column(stats_panel)
-	_label(content, "Spell stats  ·  Level %d" % player_level, 21, GOLD)
-	_label(content, "%d / %d HP" % [ceili(hp), int(Rules.PLAYER_MAX_HEALTH)], 15, PAPER)
+	_label(content, "Spell stats  ·  Level %d" % player_level, 21, Color.WHITE if upgrade_menu else GOLD)
+	_label(content, "%d / %d HP" % [ceili(hp), int(Rules.PLAYER_MAX_HEALTH)], 15, Color.WHITE if upgrade_menu else PAPER)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = minf(408.0, 28.0 * spells.size() + 24.0 * _stat_count(spells))
@@ -196,14 +198,14 @@ func show_stats(spells: Array[Dictionary], player_level: int, hp: float) -> void
 	var details := _column(scroll)
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for spell in spells:
-		_label(details, "%s  ·  Lv %d" % [spell.data.name, spell.level], 16, spell.data.color)
+		_label(details, "%s  ·  Lv %d" % [spell.data.name, spell.level], 16, Color.WHITE if upgrade_menu else spell.data.color)
 		var grid := GridContainer.new()
 		grid.columns = 2
 		details.add_child(grid)
 		for stat in spell.stats:
-			var key := _label(grid, Rules.SPELL_STAT_NAMES[stat], 14, SECONDARY)
+			var key := _label(grid, Rules.SPELL_STAT_NAMES[stat], 14, Color.WHITE if upgrade_menu else SECONDARY)
 			key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var value := _label(grid, Spellbook.stat_text(stat, spell.stats[stat]), 14, PAPER)
+			var value := _label(grid, Spellbook.stat_text(stat, spell.stats[stat]), 14, Color.WHITE if upgrade_menu else PAPER)
 			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_fit_menu()
 
@@ -231,7 +233,7 @@ func _option(parent: Control, title: String, description: String, color: Color, 
 	button.add_theme_stylebox_override("hover", _style(Color("51416f"), accent))
 	button.add_theme_stylebox_override("pressed", _style(Color("594379"), accent))
 	button.add_theme_stylebox_override("disabled", _style(Color("312b48"), Color("4b4264")))
-	var focus := _style(Color.TRANSPARENT, GOLD, 0, 0)
+	var focus := _style(Color.TRANSPARENT, accent if upgrade_menu else GOLD, 0, 0)
 	focus.set_border_width_all(2)
 	button.add_theme_stylebox_override("focus", focus)
 	button.pressed.connect(action)
@@ -256,13 +258,13 @@ func _option(parent: Control, title: String, description: String, color: Color, 
 	var heading_row := HBoxContainer.new()
 	heading_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(heading_row)
-	var title_label := _label(heading_row, title, 17, color)
+	var title_label := _label(heading_row, title, 17, accent)
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if not badge.is_empty():
-		_label(heading_row, badge, 14, accent if ranked else PAPER)
+		_label(heading_row, badge, 14, accent if upgrade_menu else PAPER)
 	if not description.is_empty():
-		var detail := _label(body, description, 14, SECONDARY)
+		var detail := _label(body, description, 14, accent if upgrade_menu else SECONDARY)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return button
 

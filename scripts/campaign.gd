@@ -629,7 +629,7 @@ func _check_level_up() -> void:
 		var offer := pending_offers[index]
 		if offer.has("weapon"):
 			var weapon: Dictionary = Rules.WEAPONS[offer.weapon]
-			hud.add_option(weapon.name, weapon.description, weapon.color, _apply_offer.bind(index), "New spell")
+			hud.add_option(weapon.name, weapon.description, Color.WHITE, _apply_offer.bind(index), "New spell")
 			continue
 		var spell: Dictionary = offer.spell
 		var stat: String = offer.stat
@@ -727,7 +727,7 @@ func _open_menu(which: Menu, title: String, description: String) -> void:
 		restore_look = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	menu = which
 	get_tree().paused = true
-	hud.open_menu(title, description, which == Menu.EXITED)
+	hud.open_menu(title, description, which == Menu.EXITED, which == Menu.LEVEL_UP)
 
 func _close_menu() -> void:
 	menu = Menu.CLOSED
