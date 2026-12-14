@@ -6,7 +6,19 @@ Tune spell stats, arena settings and the `CAMPAIGN_*` constants in `scripts/cons
 
 The crystal budget is the full price of the cheapest spell still locked for that arena's color. When all spells of that color are unlocked, use the highest price. Regular defeats release the budget over 60, 90, 108 and 120 kills in Verdant, Azure, Amethyst and Cinder respectively. Defeating the guardian releases 20% of that same budget early, rounded up and limited by the balance of the budget. A clear drops any unreleased remainder and collects the loose crystals. Before a clear, the player keeps the crystals they pick up.
 
-Regular enemies drop 12 XP and guardians drop 72 XP. Level 2 takes 24 XP, with later levels costing 2 more each up to 54 XP. Recruiting three spells and ranking all four to 10 takes 39 choices and 1,866 XP, equivalent to 156 regular kills with full pickup collection. The level-up shop offers at least one new spell while a slot and an eligible spell are available, alongside stat upgrades when available. Either choice restores 4 HP. Once the shop has no eligible cards, 84 XP restores 6 HP. Zap gains 23 damage per damage upgrade. Critical hits deal double damage.
+Regular enemies drop 12 XP and guardians drop 72 XP. Level 2 takes 24 XP, with later levels costing 2 more each up to 54 XP. Recruiting three spells and ranking all four to 10 takes 39 choices and 1,866 XP, equivalent to 156 regular kills with full pickup collection. The level-up shop offers at least one new spell while a slot and an eligible spell are available, alongside stat upgrades when available. Either choice restores 4 HP. Once the shop has no eligible cards, 84 XP restores 6 HP. A Common Zap damage upgrade gives 23 damage. Critical hits deal double damage.
+
+Each displayed stat upgrade rolls independently. New spell cards have no rarity. Every upgrade adds one rank and the card previews the exact stat after rounding and caps.
+
+| Rarity | Color | Chance per upgrade card | Base increment multiplier | Extra projectiles, orbs, or bounces |
+| --- | --- | ---: | ---: | ---: |
+| Common | White | 55% | 1.00× | 0 |
+| Uncommon | Green | 27% | 1.20× | 0 |
+| Rare | Blue | 12% | 1.45× | +1 |
+| Epic | Purple | 5% | 1.80× | +1 |
+| Legendary | Orange | 1% | 2.25× | +2 |
+
+The multipliers apply to measured stats such as damage and attack rate. Projectile, orb, and bounce counts use the spell's usual increase plus the listed extra units. Crit chance caps at 75% and slow strength caps at 65%. Three stat cards give about a 2.97% chance of seeing at least one Legendary.
 
 Before the finale, the base wave sizes are 4, 5 and 6 at 0:00, 0:30 and 1:00, with intervals of 4.80, 4.15 and 3.60 seconds. Azure, Amethyst and Cinder add 1, 2 and 3 enemies to each wave and 4, 8 and 12 to the population cap. Regular enemies start at 4.5–5.6 m/s by arena and gain 0.30 m/s per phase on spawn. Standard runners move 2.4 m/s faster with 76% of regular health.
 
@@ -19,7 +31,7 @@ Before the finale, the base wave sizes are 4, 5 and 6 at 0:00, 0:30 and 1:00, wi
 
 The finale values above apply until the guardian falls. Its defeat stops the slams, breaks the runners' speed and damage boost, and slows reinforcements. Regular enemy HP continues to rise during the finale. The 1:30 and 1:45 multipliers are 4.30× and 6.00× in Verdant, 2.65× and 3.45× in Azure and Amethyst, and 2.85× and 3.55× in Cinder. The Amethyst Regent emerges closer to the player than the surrounding packs so there is an opening to engage it.
 
-The automated pilots use the production combat, movement, pickups and spell shop. They prefer adding spells on level-up. The cautious pilot checks escape routes near enemies.
+The automated pilots use the production combat, movement, pickups and spell shop. They prefer adding spells on level-up. The cautious pilot checks escape routes near enemies. The following results establish the arena balance before rarity bonuses.
 
 | Arena and build | Seed | Result | Crystals | Final ranks |
 | --- | ---: | --- | ---: | --- |

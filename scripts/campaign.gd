@@ -45,6 +45,7 @@ var slam_clock := 0.0
 var slam_warning: Node3D
 var won := false
 var pending_offers: Array[Dictionary] = []
+var rarity_rng := RandomNumberGenerator.new()
 
 var active_pad := -1
 var spend_clock := 0.0
@@ -53,6 +54,7 @@ var purse_tween: Tween
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	rarity_rng.randomize()
 	get_window().title = "Spellgarden"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_load_progress()
@@ -621,7 +623,9 @@ func _check_level_up() -> void:
 		var spell: Dictionary = offer.spell
 		var stat: String = offer.stat
 		var change := "%s  %s to %s" % [Rules.SPELL_STAT_NAMES[stat], Spellbook.stat_text(stat, spell.stats[stat]), Spellbook.stat_text(stat, offer.value)]
-		hud.add_option(spell.data.name, change, spell.data.color, _apply_offer.bind(index), "Lv %d to %d" % [spell.level, spell.level + 1])
+		var rarity: Dictionary = offer.rarity
+		var badge := "%s · Lv %d to %d" % [rarity.name, spell.level, spell.level + 1]
+		hud.add_option(spell.data.name, change, spell.data.color, _apply_offer.bind(index), badge, rarity.color)
 	hud.show_stats(spellbook.spells, level, health)
 
 func _roll_offers(new_spells: Array[int], upgrades: Array[Dictionary]) -> void:
@@ -632,7 +636,11 @@ func _roll_offers(new_spells: Array[int], upgrades: Array[Dictionary]) -> void:
 	pending_offers.clear()
 	for index in new_count:
 		pending_offers.append({"weapon": new_spells[index]})
-	pending_offers.append_array(upgrades.slice(0, 3 - new_count))
+	for offer: Dictionary in upgrades.slice(0, 3 - new_count):
+		var rarity := Rules.upgrade_rarity(rarity_rng.randi_range(0, 99))
+		offer.rarity = rarity
+		offer.value = spellbook.next_stat(offer.spell, offer.stat, rarity)
+		pending_offers.append(offer)
 
 func _apply_offer(choice: int) -> void:
 	if menu != Menu.LEVEL_UP or not (choice >= 0 and choice < pending_offers.size()):

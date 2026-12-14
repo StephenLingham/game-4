@@ -41,8 +41,21 @@ func equip(index: int) -> void:
 	spells.append(entry)
 	_add_spell_visual(entry)
 
-func next_stat(spell: Dictionary, stat: String) -> float:
-	var value: float = spell.stats[stat] + spell.data.stats[stat][1]
+func next_stat(spell: Dictionary, stat: String, rarity: Dictionary = Rules.UPGRADE_RARITIES[0]) -> float:
+	var step: float = spell.data.stats[stat][1]
+	var bonus: float = step * rarity.boost
+	match stat:
+		"count", "orbs", "bounces":
+			bonus = step + rarity.extra_units
+		"damage":
+			bonus = roundf(bonus)
+		"crit", "slow":
+			bonus = snappedf(bonus, 0.001)
+		"push":
+			bonus = snappedf(bonus, 0.1)
+		_:
+			bonus = snappedf(bonus, 0.01)
+	var value: float = spell.stats[stat] + bonus
 	if stat == "crit":
 		return minf(value, Rules.CRIT_CHANCE_CAP)
 	if stat == "slow":
@@ -69,7 +82,8 @@ func apply_upgrade(offer: Dictionary) -> void:
 static func stat_text(stat: String, value: float) -> String:
 	match stat:
 		"crit", "slow":
-			return "%.0f%%" % (value * 100.0)
+			var percent := value * 100.0
+			return ("%.0f%%" if is_equal_approx(percent, roundf(percent)) else "%.1f%%") % percent
 		"rate":
 			return "%.2f/s" % value
 		"spin":

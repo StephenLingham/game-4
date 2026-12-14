@@ -223,18 +223,23 @@ func _stat_count(spells: Array[Dictionary]) -> int:
 		count += spell.stats.size()
 	return count
 
-func add_option(title: String, description: String, color: Color, action: Callable, badge := "") -> void:
-	var button := _option(menu_options, title, description, color, action, badge)
+func add_option(title: String, description: String, color: Color, action: Callable, badge := "", rarity_color := Color.TRANSPARENT) -> void:
+	var button := _option(menu_options, title, description, color, action, badge, rarity_color)
 	if actions.size() == 1:
 		button.grab_focus()
 
-func _option(parent: Control, title: String, description: String, color: Color, action: Callable, badge := "") -> Button:
+func _option(parent: Control, title: String, description: String, color: Color, action: Callable, badge: String, rarity_color: Color) -> Button:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(0, 52 if description.is_empty() else 72)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_stylebox_override("normal", _style(Color("383058"), Color("685781")))
-	button.add_theme_stylebox_override("hover", _style(Color("51416f"), color))
-	button.add_theme_stylebox_override("pressed", _style(Color("594379"), color))
+	var ranked := rarity_color.a > 0.0
+	var accent := rarity_color if ranked else color
+	var border := Color("685781")
+	if ranked:
+		border = border.lerp(accent, 0.55)
+	button.add_theme_stylebox_override("normal", _style(Color("383058"), border))
+	button.add_theme_stylebox_override("hover", _style(Color("51416f"), accent))
+	button.add_theme_stylebox_override("pressed", _style(Color("594379"), accent))
 	button.add_theme_stylebox_override("disabled", _style(Color("312b48"), Color("4b4264")))
 	var focus := _style(Color.TRANSPARENT, GOLD, 0, 0)
 	focus.set_border_width_all(2)
@@ -253,7 +258,7 @@ func _option(parent: Control, title: String, description: String, color: Color, 
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
 	button.add_child(row)
-	_gem_icon(row, color, 7.0)
+	_gem_icon(row, accent, 7.0)
 	var body := _column(row)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -263,8 +268,9 @@ func _option(parent: Control, title: String, description: String, color: Color, 
 	body.add_child(heading_row)
 	var title_label := _label(heading_row, title, 17, color)
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if not badge.is_empty():
-		_label(heading_row, badge, 14, PAPER)
+		_label(heading_row, badge, 14, accent if ranked else PAPER)
 	if not description.is_empty():
 		var detail := _label(body, description, 14, SECONDARY)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

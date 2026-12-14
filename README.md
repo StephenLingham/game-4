@@ -4,7 +4,7 @@ Spellgarden is a third-person arena game where a wizard casts automatically whil
 
 Use **WASD** to move. Click to look around with the mouse, or turn with the left and right arrow keys. **Space** jumps, **E** dashes, and **P** pauses. Choose **Exit Game** from the pause menu to end the session.
 
-Follow the aisle from the **Spell Shop** into the **Arena Grounds**, with two arenas on each side of the avenue. Walk through an open arch to start a visit with one random unlocked spell. Gold XP orbs open the **Spell Shop** during the visit. Each level, choose one card to add a spell or upgrade a spell you have. You can carry up to four spells, and each spell can reach rank 10.
+Follow the aisle from the **Spell Shop** into the **Arena Grounds**, with two arenas on each side of the avenue. Walk through an open arch to start a visit with one random unlocked spell. Gold XP orbs open the **Spell Shop** during the visit. Each level, choose one card to add a spell or upgrade a spell you have. Stat upgrade cards roll from Common to Legendary, with a 1% Legendary chance per card. You can carry up to four spells, and each spell can reach rank 10.
 
 You can leave through the same arch at any time and keep the crystals you've collected. Build toward three spells to weather Verdant Ruins' final wave. Earn green crystals on early visits to unlock Fireball and Arcane Missile. Surviving **2:00** opens the next arena and pulls in every crystal still on the ground.
 

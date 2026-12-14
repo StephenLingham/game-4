@@ -71,10 +71,23 @@ func _test_progression() -> void:
 	for enemy in get_nodes_in_group("enemies"):
 		enemy.queue_free()
 	game.wave_clock = 300.0
+	_test_rarity_rules()
+	# Godot's seeded rolls for this first shop are Legendary, Common, and Rare.
+	game.rarity_rng.seed = 167
 	game._on_pickup("arena_xp", game.xp_goal)
 	await _frames(3)
 	_expect(game.menu == Campaign.Menu.LEVEL_UP and game.hud.actions.size() == 3 and paused, "XP pauses the arena with three spell upgrade cards")
 	_expect(is_instance_valid(game.hud.stats_panel), "the upgrade screen shows current spell stats")
+	var rarity_names: Array[String] = []
+	for index in game.pending_offers.size():
+		var offer := game.pending_offers[index]
+		var rarity: Dictionary = offer.rarity
+		rarity_names.append(rarity.name)
+		var labels := game.hud.actions[index].find_children("*", "Label", true, false)
+		_expect(labels.any(func(label: Label) -> bool:
+			return label.text.begins_with(rarity.name) and label.get_theme_color("font_color") == rarity.color),
+			"each upgrade card shows its rolled tier in its tier color")
+	_expect(rarity_names == ["Legendary", "Common", "Rare"], "the three displayed upgrade cards roll separately")
 	await _snapshot("upgrade")
 	if capture:
 		var original_scale := root.content_scale_size
@@ -90,12 +103,11 @@ func _test_progression() -> void:
 	var before := game.elapsed
 	await _frames(5)
 	_expect(is_equal_approx(before, game.elapsed), "the countdown stops while choosing an upgrade")
-	var damage_index := 0
-	for index in game.pending_offers.size():
-		if game.pending_offers[index].stat == "damage":
-			damage_index = index
-	game.hud.choose_option(damage_index)
-	_expect(game.spellbook.spells[0].stats.damage == 78.0 and game.spellbook.spells[0].level == 2, "Zap damage gains exactly 23 and the spell gains one level")
+	var offer := game.pending_offers[0]
+	var expected: float = offer.value
+	_expect(expected > game.spellbook.next_stat(offer.spell, offer.stat), "Legendary offers give a stronger boost")
+	_press_key(KEY_1)
+	_expect(offer.spell.stats[offer.stat] == expected and offer.spell.level == 2, "selection applies the displayed Legendary value and gains one rank")
 	for index in range(8):
 		game._on_pickup("arena_xp", game.xp_goal)
 		await _frames(2)
@@ -116,6 +128,23 @@ func _test_progression() -> void:
 	await _walk("move_right", 190, func() -> bool: return game.player.position.x >= 0.0)
 	await _walk("move_back", 290, func() -> bool: return game.arena == Campaign.ARMORY)
 	_expect(game.arena == Campaign.ARMORY and absf(game.player.position.z + Rules.ARMORY_HALF) < 0.3, "the shop can be reached on foot through the same arch")
+
+func _test_rarity_rules() -> void:
+	var weights := {}
+	for roll in 100:
+		var rarity := Rules.upgrade_rarity(roll)
+		weights[rarity.name] = int(weights.get(rarity.name, 0)) + 1
+	_expect(weights == {"Common": 55, "Uncommon": 27, "Rare": 12, "Epic": 5, "Legendary": 1},
+		"every percentile maps to exactly one tier at the intended odds")
+	var common := Rules.upgrade_rarity(0)
+	var legendary := Rules.upgrade_rarity(99)
+	var zap: Dictionary = game.spellbook.spells[0]
+	_expect(game.spellbook.next_stat(zap, "damage", common) == 78.0, "Common preserves the original Zap damage upgrade")
+	var bolt := {"stats": {"bounces": 2.0, "crit": 0.74}, "data": Rules.WEAPONS[5]}
+	_expect(game.spellbook.next_stat(bolt, "bounces", legendary) == 5.0, "Legendary bounce upgrades use whole units")
+	_expect(game.spellbook.next_stat(bolt, "crit", legendary) == Rules.CRIT_CHANCE_CAP, "Legendary upgrades respect the crit cap")
+	var frost := {"stats": {"slow": 0.64}, "data": Rules.WEAPONS[3]}
+	_expect(game.spellbook.next_stat(frost, "slow", legendary) == 0.65, "Legendary upgrades respect the slow cap")
 
 func _test_shop() -> void:
 	game.balances = [34, 16, 26, 30]
@@ -162,6 +191,7 @@ func _test_shop() -> void:
 		for offer in game.pending_offers:
 			if offer.has("weapon"):
 				candidates.append(offer.weapon)
+				_expect(not offer.has("rarity"), "new spell cards spend no upgrade rarity roll")
 				_expect(game.costs_remaining[offer.weapon] == 0 and not game.spellbook.has_spell(offer.weapon), "shop offers only new unlocked spells")
 		_expect(not candidates.is_empty() and candidates.all(
 			func(index: int) -> bool: return candidates.count(index) == 1), "new spell cards are present and distinct")

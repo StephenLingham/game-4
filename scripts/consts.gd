@@ -8,6 +8,13 @@ const CRYSTAL_KINDS := ["crystal_green", "crystal_blue", "crystal_violet", "crys
 const CRYSTAL_COLORS := [Color("a7ef64"), Color("80e4ff"), Color("e1afff"), Color("ffc170")]
 const MAX_WEAPONS := 4
 const MAX_WEAPON_LEVEL := 10
+const UPGRADE_RARITIES := [
+	{"name": "Common", "color": Color("ffffff"), "weight": 55, "boost": 1.00, "extra_units": 0},
+	{"name": "Uncommon", "color": Color("a5ef8e"), "weight": 27, "boost": 1.20, "extra_units": 0},
+	{"name": "Rare", "color": Color("91c8ff"), "weight": 12, "boost": 1.45, "extra_units": 1},
+	{"name": "Epic", "color": Color("d8afff"), "weight": 5, "boost": 1.80, "extra_units": 1},
+	{"name": "Legendary", "color": Color("ffae69"), "weight": 1, "boost": 2.25, "extra_units": 2},
+]
 const SPELL_STAT_NAMES := {
 	"damage": "Damage", "crit": "Crit chance", "rate": "Attack speed",
 	"radius": "Blast radius", "count": "Projectiles", "slow": "Slow",
@@ -228,3 +235,10 @@ const VORTEX_ORBIT_RADIUS_MIN := 3.2
 const VORTEX_ORBIT_RADIUS_MAX := 4.2
 const VORTEX_ORBIT_SPEED_MIN := 2.0
 const VORTEX_ORBIT_SPEED_MAX := 4.5
+
+static func upgrade_rarity(roll: int) -> Dictionary:
+	for rarity: Dictionary in UPGRADE_RARITIES:
+		roll -= rarity.weight
+		if roll < 0:
+			return rarity
+	return UPGRADE_RARITIES.back()

@@ -49,6 +49,7 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene = game
 	await physics_frame
+	game.rarity_rng.seed = random_seed
 	var unlocked_pools := [[0, 1] if bought else [0], [0, 1, 2, 4], [1, 2, 3, 7], [6, 7, 8, 9] if bought else [1, 3, 5, 9]]
 	if green_unlocks >= 0:
 		unlocked_pools[0] = [0, 1, 2, 4].slice(0, green_unlocks + 1)
